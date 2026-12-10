@@ -208,8 +208,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disconnected, and timestamps no longer drift by the timezone offset.
 - `start --port N` works, and a folder whose id another folder already uses is
   skipped rather than colliding with it.
-- Debian metadata and the man page described pre-backup-model behavior. They
-  now say relay-API discovery instead of DHT and name XSalsa20-Poly1305 instead
-  of XChaCha20-Poly1305, list the build dependencies (`clang`, `libclang-dev`,
-  `liblz4-dev`, Nim 2.2.8), the systemd `Documentation` URL points at
-  `gokr/buddydrive`, and the man page was regenerated to include `takeover`.
+- `GET /storage` and the web GUI storage totals counted each folder's `.owner`
+  record as one of the buddy's stored files.
+- The startup folder repair said an unencrypted folder "had no encryption
+  key", which read as if its files had been sent unprotected. It now reports
+  that the generated folder key is unused while the folder is not encrypted.
+- Debian metadata, `buddydrive.nimble` and the man page described
+  pre-backup-model behavior. They now say relay-API discovery instead of DHT
+  and name XSalsa20-Poly1305 instead of XChaCha20-Poly1305, list the build
+  dependencies (`clang`, `libclang-dev`, `liblz4-dev`, Nim 2.2.8), the systemd
+  `Documentation` URL points at `gokr/buddydrive`, and the man page was
+  regenerated to include `takeover`.
