@@ -6,6 +6,41 @@ Project plan, architecture decisions, implementation history, and remaining work
 
 Build BuddyDrive — a P2P encrypted folder sync tool in Nim that syncs folders with 1-2 buddies across the internet, bypassing NATs and firewalls. Also build BuddyDrive Relay — a TCP relay server and API for when direct P2P connections fail.
 
+## Current priority: prove backup and recovery before adding features
+
+**Release criterion:** a replacement machine can recover the last confirmed backup, byte for byte, without the original disk. A failed operation must be visible, retryable and must not destroy the last good copy. The historical phase labels below describe implementation, not release readiness. This checklist takes precedence.
+
+For every unchecked item, first reproduce the gap with a failing test, then fix it and keep the regression. Require a positive case, a refusal or failure case, and recovery after retry or restart wherever state changes. Verify files and persistent state, not just logs or HTTP 200. Defer tray support, new packaging targets, selective sync, version history and partial-file deltas until these checks pass.
+
+### 1. Make verification cheap and trustworthy
+
+- [x] Replace seven unit and four integration builds with **one combined test binary** for `nimble test`. Build the real CLI separately only when needed. Limit native compiler concurrency to two by default; `--jobs:1` is the low-impact option. Keep filtering, file-by-file diagnosis, timeouts and nonzero failures.
+- [ ] Track cold and repeat build time separately from test time in CI. Check the combined run against isolated runs for missing cases, leaked environment, stale indexes and port collisions. Record line/branch coverage by module; test counts are not percentages.
+- [ ] Check in a single-machine driver and replace the smoke-only [tutorial](TUTORIAL.md). Use two real daemons with separate config/data directories, unique P2P and control ports, one generated pairing code and disposable files. Start local discovery/KV and TCP services; `relay-region local` alone does not start them. Reserve 41722 for the local relay, not a peer. Wait for readiness and session outcomes with deadlines; stop children and remove only test data on every exit. No production writes or router changes by default.
+
+### 2. Protect existing backups and state
+
+- [ ] Exercise empty, multi-chunk, compressible and incompressible files, permission-only changes, symlinks, path containment, rename, delete, recreate, append-only and mixed plaintext/encrypted folders. Check opaque storage, no re-upload on a rename, no transfer on a second unchanged sync and correct bandwidth limits in both directions.
+- [ ] Inject unreadable sources, unplugged disks, disk full, flush/rename failures, damaged or missing blobs/sidecars, dropped connections and process death mid-transfer. Preserve the previous good file, clean temporary files, fail promptly (negative ack if the stream is writable) and verify a successful retry. Check symlink targets without requiring portable link modes or modifying their targets.
+- [ ] Test two storage buddies with one offline across deletes, folder renames, restarts and legacy index migration. Retain tombstones until every applicable buddy confirms. Do not silently lose `addFile` writes or adopt ambiguous legacy rows. Reject missing or conflicting machine IDs; prove explicit takeover refuses the retired machine.
+- [ ] Race daemon and control edits, inject SQLite busy/write failures and restart with a `.taken` request. Serialize config read-modify-write, roll back partial status writes and recover pending requests without dropping newer ones.
+
+### 3. Prove the complete restore path (Phase F)
+
+- [ ] Automate `init` → pair → add folders → `setup-recovery` → `sync-config` → backup → retire original → `recover` with only the words in a fresh data directory → takeover → restore into empty folders → compare bytes, names, metadata and rebuilt index → unchanged resync. Repeat over direct and relayed transports. **Do not simulate disk loss by deleting indexed files on a running owner**: that requests deletion.
+- [ ] Cover wrong words, missing config vs unavailable service, stale/corrupt config, changed folder keys and interrupted restore. Never replace a working config on failure. Implement encrypted config upload to buddies and fetch on relay failure; test successful fallback, offline buddy, invalid response and CLI persistence of the recovered config.
+
+### 4. Make connectivity predictable (Phase E)
+
+- [ ] Inject clocks, discovery and UPnP responses. Exercise public/public, CGNAT/public in both directions, neither reachable, configured LAN addresses, empty/invalid external IP and mapping cleanup. Assert who dials and which transport actually carries data. Test expired records, changed peer ID, stale cache, relay rendezvous, wrong codes and unavailable services. Move blocking discovery HTTP off the event loop; status, transfers and shutdown must stay responsive.
+- [ ] Verify first-contact and repeat intervals, midnight windows, incoming sessions outside the window, manual sync, concurrent dials and redial after disconnect. Only then add transport reuse, relay-to-direct upgrade and CGNAT keepalive with bounded reconnects. Never interrupt an active transfer or run two sessions for one buddy.
+- [ ] Test truncated, zero-length, oversized and stalled frames at the stream boundary, incompatible wire versions, file lists around 30 MiB and real relay limits (64 MiB/30 minutes). Report limits clearly without partial success; plan pagination/resume separately.
+
+### 5. Verify user-facing behavior and the real relay
+
+- [ ] Test CLI, web and GTK pairing, editing, sync progress, refusal/error reporting, restart and clean shutdown. Make `status` reflect live state. Implement or stop advertising `init --with-recovery`, `connect` and `start --daemon`; check help, exit codes, build timestamps, manual and website against observed behavior.
+- [ ] Run the sibling relay with proof of work and a disposable TiDB database in a required integration job. Check signed config changes, discovery ownership/expiry, rate limits, GeoIP, half-close and database outage/recovery. Require strict failures and zero skipped required cases. Keep public service checks opt-in and separate from CI.
+
 ## Design Decisions
 
 - **CLI-first, GUI later** — direct GTK4 (not Owlkettle) for the desktop GUI
@@ -15,7 +50,7 @@ Build BuddyDrive — a P2P encrypted folder sync tool in Nim that syncs folders 
 - **Pairing code reused as relay token** — auto-generated XXXX-XXXX format
 - **BIP39 wordlist 12-word mnemonic** — standard BIP39 generation (128-bit entropy + SHA-256 checksum) with Argon2i key derivation instead of PBKDF2
 - **Asymmetric master key** from mnemonic — stored in plaintext in config.toml
-- **Config encrypted** with master key before syncing to relay and buddies
+- **Config encrypted** with master key before syncing to the relay; buddy copies are planned
 - **Relay API** uses public key (Base58) as config lookup key
 - **Recovery only needs the 12 words** — no need to remember a buddy ID + pairing code
 - **Direct-only connectivity preferred** — relay fallback is secondary
@@ -79,7 +114,7 @@ Build BuddyDrive — a P2P encrypted folder sync tool in Nim that syncs folders 
 
 ### Phase 7: Relay Server — COMPLETE
 
-### Phase 8: Recovery System — COMPLETE
+### Phase 8: Relay-backed config recovery — IMPLEMENTED (see Phase F)
 
 ### Phase 9: Crash Safety — PARTIALLY COMPLETE
 
@@ -105,7 +140,7 @@ The new sync model (described below) is now **largely implemented**. The origina
 
 5. ~~**Hash not used in comparison**~~ — **FIXED**: `shouldSyncRemoteFile` compares content hash, mtime, size, mode, and symlink target.
 
-6. ~~**Global sync window**~~ — **FIXED**: Replaced by per-buddy `syncTime` field. `shouldAttemptBuddySync` checks per-buddy sync time with 15-minute tolerance. Empty sync time means "always."
+6. **Scheduling** — per-buddy windows and intervals replace the global window.
 
 7. ~~**Initiation problem**~~ — **FIXED**: `shouldInitiate()` implements deterministic initiator selection: the side without a public address initiates; if both same reachability, lower buddy UUID initiates.
 
@@ -204,7 +239,7 @@ For unencrypted (sharing) folders, no chunk encryption is applied.
 
 ### Owner Index (A) — Local SQLite Cache
 
-The owner's index is a **performance optimization**, not a source of truth. After a full restore it gets rebuilt by scanning local files.
+The owner rebuilds the index after a full restore. During normal operation it is also the record of previously held paths and pending deletes. Losing it can cause deleted files to reappear.
 
 ```sql
 CREATE TABLE files (
@@ -275,7 +310,7 @@ Both sides send their file lists for shared folders. Each list carries the folde
 **Owner → Storage**: list of `(encrypted_path, content_hash, size)` per folder
 **Storage → Owner**: list of `(encrypted_path, content_hash, size)` per folder
 
-The owner sends encrypted paths and content hashes; for encrypted folders the hash is keyed with the folder key (`keyedContentHash`), so B cannot match it against files it already knows. Backups made before that hold the plain hash: the owner sends `msgRehash` with the keyed one for every file it still has, so nothing is uploaded again. B already knows the `content_hash` from the previous sync (stored in B's index). The content_hash lets B recognize "same content at a new encrypted path" for move detection.
+The owner sends encrypted paths and content hashes; for encrypted folders the hash is keyed with the folder key (`keyedContentHash`), so B cannot match it against files it already knows. Backups made before that hold the plain hash: the owner sends `msgRehash` with the keyed one for every file it still has, so nothing is uploaded again. B returns the stored hash from the sidecar; A decides which files moved.
 
 For unencrypted (sharing) folders, `encrypted_path == path` and no encryption is applied.
 
@@ -287,11 +322,10 @@ Each side compares its list against the other's:
 - B missing an `encrypted_path` that A has → upload to B
 - Same `encrypted_path`, different `content_hash` → re-upload (modified file)
 - A has `content_hash` at a new `encrypted_path`, B has same `content_hash` at the old `encrypted_path` → send MoveFile instruction to B (B renames on disk, no data transfer)
-- B has `encrypted_path` that A no longer has → send DeleteFile instruction to B
+- B has a path A previously held and deleted → propagate the deletion unless append-only
 
 **Storage side** (what B needs to send to A):
-- A missing an `encrypted_path` that B has → A requests (restore scenario)
-- Same `encrypted_path`, different `content_hash` → A requests (rare: file was modified on A's other buddy)
+- A has never indexed a path that B holds → A requests it (restore scenario)
 
 Move detection is **owner-authoritative**: A tells B to rename. B does not try to infer moves by matching content hashes on its own. This is the simplest and most secure model — A is the authority on what its files are named and where they live.
 
@@ -307,12 +341,12 @@ A stored path the owner does not have is deleted only when the owner's index sho
 
 - **Uploads**: owner encrypts each chunk on-the-fly with a random nonce before sending. B stores `nonce || ciphertext` directly to disk.
 - **Downloads** (restore): B sends `nonce || ciphertext` chunks. A extracts the nonce, decrypts, writes plaintext.
-- **Moves**: A sends a MoveFile message (old encrypted_path, new encrypted_path). B renames the file on disk and updates its index. No data transfer.
-- **Deletes**: A sends a DeleteFile message. B removes the file on disk and its index entry.
+- **Moves**: B renames the blob and rewrites its sidecar without retransferring the contents.
+- **Deletes**: B removes the stored file and its metadata when instructed by A.
 
 #### Step 4: Update Indexes
 
-Both sides update their SQLite indexes after successful transfer.
+The owner updates SQLite; encrypted storage uses blobs and sidecars. Keep deletion records until every applicable buddy has confirmed.
 
 ### Deterministic Initiator Selection
 
@@ -342,35 +376,9 @@ Both sides can compute this from the discovery records. Each side knows its own 
 }
 ```
 
-### Per-Buddy Sync Time
+### Per-buddy scheduling
 
-Replace the global `sync_window_start/end` with a per-buddy `sync_time` field. This is the time of day when the initiator should attempt to connect:
-
-```toml
-[[buddies]]
-id = "abc-123"
-name = "cranky-wrench"
-pairing_code = "ABCD-EFGH"
-sync_time = "03:00"    # connect at 03:00 daily
-added_at = "2026-04-10T12:00:00Z"
-```
-
-The initiator connects at the scheduled `sync_time`. The other side **always accepts incoming syncs** — the sync time only controls when to *initiate*, not when to *accept*. This means:
-
-- If A is behind CGNAT and B is public, A initiates at A's configured `sync_time` for B (A is the initiator per the CGNAT rule)
-- B accepts the incoming connection even if it's outside B's own `sync_time`
-- Both directions of sync happen over that one connection
-
-The `sync_time` field can also be empty (default: sync whenever the daemon is running, like the current "always" behavior).
-
-### Always Accept Incoming
-
-Remove the sync window check from `handleIncomingConnection`. The sync time controls initiation only:
-
-- `handleIncomingConnection`: accept all incoming from known buddies
-- `connectToBuddies` loop: only dial at the scheduled `sync_time` for that buddy
-
-If both buddies have `sync_time = "03:00"`, both try to connect at 03:00. The deterministic initiator rule picks one side to win; the other side's incoming handler accepts the winner's dial. The loser's outgoing attempt is skipped because `buddyConnections` already has an entry.
+`sync_window = "22:00-06:00"` limits initiation only; empty means any time. Legacy `sync_time` means ±15 minutes. `sync_interval` defaults to 5 minutes until first contact, then 30 minutes. The scheduler checks once a minute. A waiting buddy checks at least every ten minutes within its window for relay rendezvous. Manual sync bypasses the window and initiator rule. A second session during an active sync is turned away.
 
 ### Long-Lived Connections for CGNAT
 
@@ -380,7 +388,7 @@ The less-reachable side (CGNAT) should maintain a persistent or keepalive connec
 
 Buddy A (CGNAT, no public address) and Buddy B (public):
 
-1. Discovery: A publishes private addresses + `isPubliclyReachable: false`. B publishes public address + `isPubliclyReachable: true`.
+1. Discovery: A omits private listen addresses and publishes `isPubliclyReachable: false`. B publishes public address + `isPubliclyReachable: true`.
 2. Both sides compute initiator: A does not have a public address, so A initiates (it dials B directly).
 3. A connects to B. B accepts the incoming connection.
 4. Both directions of sync happen over the single connection.
@@ -420,7 +428,7 @@ This is a secondary use case for active collaboration. The primary use case is a
 
 ### Known Limitations (v1)
 
-- **Large folder listings**: the file list exchange uses a single framed message (10MB max). A folder with ~100K files at ~100 bytes per entry approaches this limit. Pagination or streaming of file lists is deferred to a future iteration.
+- **Large folder listings**: the file list exchange uses a single framed message (30 MiB max). The number of entries depends on encoded path and metadata sizes. Pagination or streaming of file lists is deferred to a future iteration.
 - **Reachability signal**: `isPubliclyReachable` is a best-effort hint. Stale UPnP or bad `announce_addr` can make it wrong. The initiator falls back to relay on direct-dial failure and logs diagnostics.
 
 ---
@@ -603,61 +611,35 @@ The relay verifies signatures using the verify key previously stored alongside t
 **Files**: `cli.nim`, `daemon.nim`, `p2p/protocol.nim`, `p2p/messages.nim`
 
 1. **ListPaths protocol** — `msgListPathsRequest`/`msgListPathsResponse` — DONE
-2. **Restore flow in daemon** — missing/hash-mismatched local files requested from buddy — DONE
+2. **Restore flow in daemon** — previously unseen paths requested from buddy; indexed deletions are not restores — DONE
 3. **Hash verification on restore** — `verifyRestoredFile` computes hash and compares — DONE
 4. **Index rebuild** — after restoring files, scan populates the owner index — DONE
 5. **Buddy-backed config fetch** — `fetchConfigFromBuddy()` not implemented yet — NOT YET
 
-### Phase G: Testing — COMPLETE
+### Phase G: Testing — PARTIALLY COMPLETE
 
-Existing test coverage:
+## Test coverage baseline (2026-12-28)
 
-1. **Unit tests** — streaming hash, deterministic path encryption/decryption, chunk encryption/decryption with random nonces, folder key derivation, move detection, initiator selection, session sync — DONE
-2. **Integration test** — relay file sync: full file sync over relay — DONE
-3. **Integration test** — recovery: setup-recovery and recover CLI flows — DONE
-4. **Integration test** — pairing protocol — DONE
-5. **Integration test** — CLI flows — DONE
+| Repository / suite | Files | Verified cases before runner change |
+|---|---:|---:|
+| BuddyDrive unit | 17 | 393 passed |
+| BuddyDrive integration | 7 | 27 passed |
+| Relay unit (GeoIP, discovery ownership) | 2 | 13 passed |
+| Relay TCP (matching, half-close) | 1 | 2 passed |
+| Relay KV API | 1 | **12 skipped, not passes** |
 
-6. **Integration test** — mixed encrypted/unencrypted: two folders, one encrypted one shared — DONE
-7. **Unit test** — nonce reuse safety: `encryptChunk produces different ciphertext each time` — DONE
-8. **Unit test** — path determinism: `encryptPath is deterministic` — DONE
-9. **Integration test** — bidirectional sync, deletion propagation, and append-only delete protection over the relay — DONE
+The client suite covers crypto, recovery primitives, config, scanning, indexing, messages, policy, control, ownership, crash safety and sync sessions. Integration covers CLI flows, config round trips, shutdown, direct libp2p, pairing, relay fallback and relay file sync. `tests/support/test_relay.nim` and `kv_stub.nim` are stand-ins, not the production server and database. A config round trip is not a successful CLI disaster recovery drill.
 
-Still to add:
-10. **Integration test** — CGNAT simulation: one side with no public address, verify correct initiator selection and direct connection — NOT YET
+Run `nimble test` or `make test`; `nimble testUnit` and `nimble testIntegration` select one group. With dependencies installed, the direct equivalent is:
 
-### Implementation Order
+```sh
+nim c --parallelBuild:2 --hints:off -o:testresults/testrunner tests/testrunner.nim
+testresults/testrunner pattern all --jobs:2
+```
 
-A → B → C → D → E → F → G (Phases A-D and most of E-F are complete; remaining items are connection reuse, connection upgrade, long-lived CGNAT connections, buddy-backed config fetch, and some integration tests)
+The combined runner reproduced all 420 client test results in 119 s with a warm cache (79 s running tests), including relay tests while 41722 was occupied. The fixture now advertises a free port via `/relays/test`. Run `sh tests/test_runner.sh` to verify build count and failure propagation.
 
----
-
-## Test Coverage
-
-### Unit Tests (17 files)
-
-`tests/unit/*/*.nim` — run via `nimble test` or `nimble testUnit`:
-
-config, config_sync, control, control_web, crypto, discovery, index, messages, pairing, policy, rawrelay, recovery, scanner, session, transfer crash safety, types
-
-### Integration Tests (7 files)
-
-`tests/integration/*.nim` — run via `nimble test` or `nimble testIntegration`:
-
-CLI flows, API, config sync e2e, relay fallback, relay file sync, relay server, pairing protocol
-
-Integration tests are self-contained: `tests/support/test_relay.nim` provides an
-in-process stand-in for the TCP relay (region `local`) and
-`tests/support/kv_stub.nim` one for the KV API, signature verification included.
-They fail rather than skip — the previous "skip on error" wrapper reported a
-green suite while file sync was deleting data.
-
-### Remaining Tests To Add
-
-- CGNAT simulation (initiator selection with one non-public side)
-- daemon.nim: connection pool, discovery loop, relay fallback, scheduling
-- p2p/protocol.nim framing: truncated and oversized frames
-- nat.nim UPnP mapping and CGNAT detection (needs an injectable interface)
+The old 14-core run took 793 s for unit and 295 s for integration, including repeated compilation of libp2p and its native dependencies. Compare equivalent cache states, not just wall times. The scenario checklist above defines the remaining coverage; a green count alone does not close Phase G.
 
 ## Public Relay
 
@@ -669,20 +651,7 @@ To deploy your own relay, see the [buddydrive-relay repository](https://github.c
 
 ## Infrastructure Status
 
-Verified 2026-09-20 against the live deployment.
-
-### Resolved
-
-- **HTTPS on `api.buddydrive.org`** — a Let's Encrypt certificate is in place
-  and every endpoint the client uses answers: `/relays/<region>` returns the
-  relay list, `/discovery/<key>` and `/kv/<key>` behave as expected. The
-  config-sync e2e test passes against the live API
-  (`BUDDYDRIVE_KV_API_URL=https://api.buddydrive.org nimble testConfigSync`),
-  so recovery works in production.
-- **buddydrive-relay repository** — public and clonable.
-- **Relay build on macOS** — fixed upstream; `sin_family` now takes the platform
-  width. A `config.nims` there links libsodium so the tests run without
-  `DYLD_LIBRARY_PATH`.
+Checked 2026-12-28: `/health` reported database up, `/relays/eu` returned the TCP endpoint, and two isolated instances on one machine completed an encrypted backup via public discovery and the EU relay. Local stand-ins also worked. Neither run proved a full replacement-machine restore or identified the deployed commit.
 
 ### Outstanding
 
@@ -690,6 +659,4 @@ Verified 2026-09-20 against the live deployment.
   handshake with `tlsv1 alert internal error`. Nothing depends on it: the client
   only speaks raw TCP to port 41722 on that host, which works. Worth removing
   from Caddy or giving a certificate, so it stops looking like an outage.
-- **The deployed relay predates the half-close fix** in the relay repository. The
-  client no longer depends on that fix (see the session-end handshake above),
-  but deploying it restores the guarantee for any other client.
+- Verify the deployed relay includes `9fee83f` (drain buffered bytes on half-close). This passed locally; an ordinary successful sync does not prove which version is deployed.
