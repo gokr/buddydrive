@@ -17,7 +17,7 @@ clean:
 	rm -f debian/substvars
 
 test:
-	nimble c -r tests/harness/test_peer_discovery.nim
+	nimble test
 
 install: build build-gui
 	install -Dm755 bin/buddydrive $(DESTDIR)/usr/bin/buddydrive

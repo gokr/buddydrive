@@ -22,17 +22,11 @@ requires "https://github.com/gokr/lz4wrapper" # LZ4 compression (used by libp2p)
 requires "https://github.com/status-im/nim-zlib#daa8723" # zlib for libp2p; pinned because libp2p declares underspecified version
 
 template runSuite(pattern: string) =
-  ## Build the runner once, then let it compile and run the pattern's test
-  ## files in parallel. It replaces `testament pattern`, which runs them one at
-  ## a time and so spends most of the suite recompiling chronos and libp2p for
-  ## every test binary.
-  exec "nim c --hints:off -o:testresults/testrunner tests/testrunner.nim"
+  exec "nim c --parallelBuild:2 --hints:off -o:testresults/testrunner tests/testrunner.nim"
   exec "testresults/testrunner pattern " & quoteShell(pattern)
 
-task test, "Run all tests (parallel, via tests/testrunner.nim)":
-  # No "|| true" here: a failing suite must fail the task.
-  runSuite("tests/unit/*/*.nim")
-  runSuite("tests/integration/*.nim")
+task test, "Run unit and integration tests in one binary":
+  runSuite("all")
 
 task testUnit, "Run unit tests":
   runSuite("tests/unit/*/*.nim")
@@ -41,7 +35,6 @@ task testIntegration, "Run integration tests":
   runSuite("tests/integration/*.nim")
 
 task testSerial, "Run every test one at a time, through testament":
-  # The reference runner: useful when a parallel-only failure needs bisecting.
   exec "testament pattern \"tests/unit/*/*.nim\""
   exec "testament pattern \"tests/integration/*.nim\""
 

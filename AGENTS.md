@@ -300,25 +300,26 @@ See `docs/PLAN.md` for full details. Key points:
 
 ## Testing
 
-Tests use `std/unittest` and run through `tests/testrunner.nim`, a small
-parallel runner that replaces `testament pattern`:
+Tests use `std/unittest` and run through `tests/testrunner.nim`:
 
-- `nimble test` — unit and integration suites, in parallel
+- `nimble test` — unit and integration suites in one binary
 - `nimble testUnit` / `nimble testIntegration` — one group
 - `nimble test<Suite>` — one file or directory
 - `nimble testSerial` — the same suites one at a time through testament, for
-  bisecting a failure that only shows up in parallel
+  bisecting a failure that only shows up in a combined run
 
-The runner keeps testament's per-test nimcache layout, so a repeat run only
-recompiles what changed, and it compiles and runs several tests at once
-(unit: cores-1, integration: 4, because the integration tests bind ports and
-drive real daemons). A test that runs longer than `--timeout:` seconds (300 by
-default) is killed and reported as a failure instead of hanging the suite.
+The runner imports the selected modules into one binary using `nimcache/suite`.
+`--jobs:N` limits Nim's C/C++ parallelism (default at most two), not the number
+of test binaries. `--timeout:` applies to the whole test binary (600 seconds by
+default). `--mode:file` builds and runs files separately, one at a time.
+
+Run `sh tests/test_runner.sh` to check compilation count, filtering and failure propagation with a disposable fixture. Run one suite invocation at a time per checkout; combined runs use the same generated module, binary and cache.
 
 Used directly:
 
 ```
-nim c --hints:off -o:testresults/testrunner tests/testrunner.nim
+nim c --parallelBuild:2 --hints:off -o:testresults/testrunner tests/testrunner.nim
+testresults/testrunner pattern all
 testresults/testrunner pattern "tests/unit/*/*.nim"
 testresults/testrunner pattern "tests/unit/session/*.nim" --jobs:4
 testresults/testrunner pattern "tests/unit/*/*.nim" --filter:session
