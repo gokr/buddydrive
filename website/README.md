@@ -1,100 +1,25 @@
-# BuddyDrive Website
+# BuddyDrive website
 
-This directory contains the static website for BuddyDrive.
+The static site lives in `dist/` and is published by GitHub Pages.
 
-## Structure
+- Edit copy in `content/*.md` for Features, Security, How It Works and the
+  installation portion of Getting Started.
+- `render.py` combines those with `../docs/TUTORIAL.md`, generates the four
+  content HTML pages, and keeps the shared header/footer consistent.
+- The landing page is `dist/index.html`; keep its claims aligned with
+  `content/index.md`.
+- Source artwork is in `icons/`. Run `sh icons/render-icons.sh` to regenerate
+  the application icons and the website logo/favicon PNGs from the SVG sources.
+- Run `python3 website/render.py` from the repository root with Pandoc 3
+  installed, then preview with:
 
-This website uses a **content-driven static site** approach:
-
-```
-website/
-├── content/           # Markdown content (edit these!)
-│   ├── index.md      # Home page content
-│   ├── features.md   # Features page
-│   ├── security.md   # Security and encryption details
-│   ├── how-it-works.md # Technical architecture
-│   └── docs.md       # Getting started guide
-└── dist/             # Generated HTML (do not edit directly)
-    ├── index.html
-    ├── features.html
-    ├── security.html
-    ├── how-it-works.html
-    ├── docs.html
-    ├── styles.css
-    └── script.js
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory website/dist
 ```
 
-## How to Update Content
+The dashboard image `dist/images/dashboard.png` is captured from the real
+embedded dashboard served by a test build, not a hand-drawn mockup. Do not
+replace it with non-product imagery.
 
-1. **Edit the markdown files** in `content/` - these are the source of truth
-2. **Ask Claude to regenerate** the HTML site
-3. **The `dist/` folder** contains the generated site ready for deployment
-
-### Example Workflow
-
-```bash
-# Edit content files
-vim content/features.md
-
-# Ask Claude: "Regenerate the website from the content files"
-# Claude updates the dist/ folder with new HTML
-
-# Preview locally:
-cd website/dist
-python -m http.server 8000
-# Open http://localhost:8000
-```
-
-## Content Format
-
-Content files use YAML frontmatter for metadata:
-
-```markdown
----
-title: Page Title
-tagline: Optional tagline
----
-
-## Section Heading
-
-Regular markdown content here.
-```
-
-## Pages
-
-- **Home** (`index.html`) - Hero, features overview, value proposition
-- **Features** (`features.html`) - Detailed feature list
-- **Security** (`security.html`) - Encryption and security details
-- **How It Works** (`how-it-works.html`) - Technical architecture
-- **Documentation** (`docs.html`) - Getting started guide
-
-## Deployment
-
-The `dist/` folder contains a completely static website. Deploy it to any static hosting.
-
-To deploy:
-
-```bash
-# The dist/ folder can be deployed directly
-# Copy contents to your web server, GitHub Pages, Netlify, etc.
-```
-
-## Design
-
-- Modern dark theme matching BuddyDrive brand
-- Accent colors from logo (blue/teal tones)
-- Inter font for text, JetBrains Mono for code
-- Fully responsive
-- Smooth animations and transitions
-
-## Brand Colors
-
-From BuddyDrive logo:
-- Primary: Deep blue
-- Accent: Teal/cyan
-- Background: Dark navy
-- Text: Light gray/white
-
-## License
-
-MIT (same as BuddyDrive)
+Commit both the source and generated `dist/` files: GitHub Pages publishes
+`website/dist` directly.

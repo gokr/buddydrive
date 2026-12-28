@@ -1,6 +1,6 @@
 # BuddyDrive Manual
 
-Complete reference for BuddyDrive CLI, GUI, configuration, and internals.
+Start with the [CLI tutorial](TUTORIAL.md) for a first backup or a disposable local restore drill. This reference describes the regular daemon, not the loopback-only test build.
 
 ## Installation
 
@@ -9,21 +9,27 @@ Complete reference for BuddyDrive CLI, GUI, configuration, and internals.
 - **Nim** 2.2.8 or later
 - **libsodium** 1.0.18 or later
 - **SQLite3** development headers
-- **liblz4** development headers
 - **GTK4** development libraries (for native GUI, Linux only)
 - **pkg-config** (for GUI build)
-- **g++** and **GCC/clang** (required by libp2p's lsquic and boringssl dependencies)
+- **g++** (C++ compiler, required by libp2p's lsquic dependency)
+
+If dependencies are already installed and Nimble stalls, build the regular CLI directly from the repository root:
+
+```sh
+mkdir -p bin
+nim c --parallelBuild:2 --nimCache:nimcache/production -o:bin/buddydrive src/buddydrive.nim
+```
 
 ### Linux (Debian/Ubuntu)
 
 ```bash
 # Install Nim (using choosenim for version management)
 curl https://nim-lang.org/choosenim/init.sh -sSf | sh
-source ~/.nimble/bin/nim
+export PATH="$HOME/.nimble/bin:$PATH"
 
 # Install system dependencies (CLI)
 sudo apt update
-sudo apt install -y build-essential g++ git libsodium-dev libsqlite3-dev liblz4-dev
+sudo apt install -y build-essential g++ git libsodium-dev libsqlite3-dev liblz4-dev libcurl4-openssl-dev
 
 # Install GTK4 dependencies (for native GUI)
 sudo apt install -y pkg-config libgtk-4-dev
@@ -45,19 +51,26 @@ brew install nim
 
 # Or use choosenim for version management
 curl https://nim-lang.org/choosenim/init.sh -sSf | sh
-source ~/.nimble/bin/nim
+export PATH="$HOME/.nimble/bin:$PATH"
 
 # Install system dependencies
-brew install libsodium sqlite3 lz4 gtk4 pkg-config
+brew install libsodium sqlite3 lz4 pkg-config
 
 # Clone and build
 git clone https://github.com/gokr/buddydrive.git
 cd buddydrive
 nimble build        # Build CLI
-nimble gui_release  # Build GTK4 GUI
 ```
 
-### Installing the GTK4 GUI
+For a reproducible release build with bounded compiler jobs:
+
+```sh
+make build        # CLI to bin/buddydrive
+make build-gui    # Linux GTK4 GUI to bin/buddydrive-gui
+make release      # versioned tarball + checksums under release/
+```
+
+### Installing the GTK4 GUI (Linux)
 
 After building, install with desktop integration:
 
@@ -77,7 +90,7 @@ After installation, BuddyDrive will appear in your applications menu.
 
 ```bash
 # Install build dependencies
-sudo apt install -y build-essential g++ git libsodium-dev libsqlite3-dev liblz4-dev debhelper dpkg-dev help2man
+sudo apt install -y build-essential g++ git libsodium-dev libsqlite3-dev liblz4-dev libcurl4-openssl-dev debhelper dpkg-dev help2man
 
 # Build the package
 make deb
@@ -88,18 +101,12 @@ sudo dpkg -i ../buddydrive_*.deb
 
 ### Using systemd
 
-```bash
-# Check if service is enabled/running
+The packaged **system** unit uses `/etc/buddydrive/config.toml` and `/var/lib/buddydrive`, not the interactive user's home. It protects home directories and only allows writes under `/var/lib/buddydrive`. Do not run it alongside a personal daemon on the same ports. Check its permissions and firewall the control port before enabling it. For the tutorial, use `buddydrive start` as your normal user instead.
+
+```sh
 systemctl status buddydrive
-
-# Enable to start on boot
-sudo systemctl enable buddydrive
-
-# Start/stop the service
 sudo systemctl start buddydrive
 sudo systemctl stop buddydrive
-
-# View logs
 journalctl -u buddydrive -f
 ```
 
@@ -112,82 +119,70 @@ journalctl -u buddydrive -f
 | `buddydrive init` | Generate identity and create config |
 | `buddydrive config` | Show current config |
 | `buddydrive config set <key> ...` | Update runtime configuration |
-| `buddydrive add-folder <path>` | Add folder to back up |
+| `buddydrive add-folder <path>` | Add folder to sync |
 | `buddydrive remove-folder <name>` | Remove folder |
 | `buddydrive list-folders` | List configured folders |
 | `buddydrive add-buddy` | Add or pair with a buddy |
 | `buddydrive remove-buddy <id>` | Remove buddy |
 | `buddydrive list-buddies` | List paired buddies |
-| `buddydrive connect <address>` | Manual connect placeholder (see limitations) |
 | `buddydrive start [--port <control-port>]` | Start sync daemon in the foreground |
 | `buddydrive stop` | Ask the running daemon to shut down cleanly |
-| `buddydrive status` | Show configured folders, buddies, and sync time |
+| `buddydrive status` | Show configured folders, buddies and schedules; use the control API for live results |
 | `buddydrive logs` | Show recent logs |
 | `buddydrive setup-recovery` | Generate and verify a 12-word recovery phrase, then sync encrypted config to the relay |
-| `buddydrive recover` | Restore config from a 12-word recovery phrase and then resync folders |
-| `buddydrive sync-config` | Manually push encrypted config to the relay (buddy config sync is not implemented) |
-| `buddydrive export-recovery` | Show stored recovery public key and master key metadata |
+| `buddydrive recover` | Restore config and schedule takeover; run `start` separately |
+| `buddydrive sync-config` | Upload the current encrypted config to the relay API only |
+| `buddydrive export-recovery` | Print the public lookup key and **secret master key**, not the phrase |
 | `buddydrive takeover` | Make this machine the owner of your folders at your buddies, replacing another machine |
+| `buddydrive version` | Print version, build commit/time and wire protocol version |
 
 ### config set Keys
 
 | Key | Arguments | Description |
 |-----|-----------|-------------|
 | `api-base-url` | `<url>` | Set API base URL for discovery and config sync |
-| `relay-region` | `<region>` | Set relay region (`eu`, `us`, `asia`, `local`; empty disables relay fallback) |
-| `storage-base-path` | `<path>` | Base folder for buddies without their own `buddy-storage-path` (default `<data dir>/storage`) |
-| `bandwidth-limit` | `<kbps>` | Set bandwidth limit (0 = unlimited) |
+| `relay-region` | `<region>` | Select a relay region. `local` defaults to 127.0.0.1:41722 and requires a separate TCP listener and discovery API |
+| `storage-base-path` | `<path>` | Base folder for buddies without their own `buddy-storage-path` (default `~/.buddydrive/storage`) |
+| `bandwidth-limit` | `<KiB/s>` | Set bandwidth limit (0 = unlimited) |
 | `buddy-pairing-code` | `<buddy-id> <code>` | Set pairing code for a buddy |
-| `buddy-name` | `<buddy-id> <name>` | Rename a buddy in your local config |
-| `buddy-sync-window` | `<buddy-id> <HH:MM-HH:MM\|off>` | When this machine may start a sync with the buddy (off = any time). `buddy-sync-time` is an alias, and a bare `HH:MM` means the half hour around that time |
+| `buddy-name` | `<buddy-id> <name>` | Update the local label for a paired buddy |
+| `buddy-sync-window` | `<buddy-id> <HH:MM-HH:MM\|off>` | When this machine may start a sync with the buddy (off = any time). `buddy-sync-time` is an alias |
 | `buddy-sync-interval` | `<buddy-id> <30m\|2h\|1h30m\|off>` | How often to sync with the buddy (off = every 5m until first contact, then 30m) |
 | `buddy-addresses` | `<buddy-id> <multiaddr[,multiaddr]\|none>` | Known addresses for a buddy, dialed before discovered ones (e.g. a buddy on your LAN) |
 | `buddy-storage-path` | `<buddy-id> <path\|default>` | Folder where this buddy's backups are kept on your machine |
 | `folder-append-only` | `<folder-name> <on\|off>` | Toggle folder append-only mode |
 
-An unknown key prints the help text rather than a specific error; a key that is
-understood but names a buddy or folder that does not exist says so
-(`Buddy not found: …`).
-
 ### add-folder Options
 
 | Flag | Description |
 |------|-------------|
-| `--name <name>` | Friendly name for the folder (required, must be unique) |
+| `--name <name>` | Friendly name for the folder |
 | `--no-encrypt` | Disable the folder's encryption flag in config |
-| `--append-only` | Only accept new incoming files for that folder |
-| `--buddy <id>` | Share the folder with only that buddy |
+| `--append-only` | Keep existing copies at the buddy instead of updating or deleting them |
+| `--buddy <id>` | Restrict to an existing buddy. Omission means **all**, including future buddies |
 
 ### add-buddy Options
 
 | Flag | Description |
 |------|-------------|
-| `--generate-code` | Generate a pairing code, save it for the buddy named by `--id`, and print the command to send them |
+| `--generate-code` | Generate a pairing code using the current local identity |
 | `--id <buddy-id>` | Buddy ID to pair with |
-| `--code <code>` | Pairing code your buddy generated |
-
-`--generate-code` requires `--id`: the code has to be stored against the buddy
-it belongs to. Generating on one side and entering on the other leaves both with
-the same code, which is what makes them findable to each other.
+| `--code <code>` | Pairing code from the buddy |
 
 ### start Options
 
 | Flag | Description |
 |------|-------------|
-| `--port <control-port>` / `-p` | Override control API port (default 17521) |
-| `--daemon` / `-d` | Accepted, but currently continues in the foreground |
+| `--port <control-port>` | Override control API port (default 17521) |
 
-### Current CLI Limitations
+### Current CLI Notes
 
-- `buddydrive init --with-recovery` is listed in the help text but the flag is
-  not parsed; it prints help. Use `init` then `setup-recovery` separately
-- `buddydrive start --daemon` currently prints a note and continues in the foreground
-- `buddydrive stop`, `Ctrl+C` and SIGTERM (e.g. `systemctl stop`) all shut down cleanly: the daemon removes its discovery record and UPnP port mapping before exiting. A second `Ctrl+C` exits immediately
-- `buddydrive status` reads configured state; it does not query the running
-  daemon for live connection state (use `GET /buddies` or the web GUI)
-- `buddydrive connect` does not perform a manual direct dial yet
-- `buddydrive recover` currently restores configuration from the relay path; the buddy fallback prompt is present, but that fetch path is not implemented yet
-- `buddydrive export-recovery` does not reveal the original 12-word phrase because the phrase is not stored locally
+- Run `init` and then `setup-recovery`; there is no combined `init --with-recovery` option.
+- `start` runs in the foreground. Use a service manager or your shell to keep it running. Unknown commands and options fail with a nonzero exit code.
+- `stop`, `Ctrl+C` and SIGTERM shut down cleanly: the daemon removes its discovery record and UPnP port mapping before exiting. A second `Ctrl+C` exits immediately.
+- `status` shows saved configuration. Query `/sessions`, `/folders`, and `/buddies` on the control port for live results.
+- `recover` restores configuration from the API only. Buddy-only recovery is not implemented; verify `sync-config` before retiring the original machine.
+- `export-recovery` does not reveal the original 12-word phrase because it is not stored locally.
 
 ## Concepts
 
@@ -222,9 +217,9 @@ BuddyDrive can store enough encrypted config in the relay to rebuild a machine l
 Restore happens in two layers:
 
 - **Config restore** — `buddydrive recover` fetches your encrypted config from the relay and writes `~/.buddydrive/config.toml`
-- **File restore** — once the daemon is running again, normal sync recreates missing local files from your buddy
+- **File restore** — only a takeover session (scheduled by `buddydrive recover` or `buddydrive takeover`) restores stored files the owner has no index row for. A normal sync ignores such files, so a buddy cannot inject files into your folders. On an existing indexed machine, a deleted file normally stays deleted unless the folder is append-only at the storage buddy
 
-Append-only folders still protect existing local files from being overwritten or deleted by the remote side.
+The config snapshot contains random folder keys. Run `buddydrive sync-config` after changing folders, buddies or settings. Verify the upload before relying on recovery; file sync does not refresh the snapshot. For a self-hosted API, initialize a fresh replacement and set `api-base-url` before `recover`. Check recovered absolute paths and create empty destination directories before starting. Never test restore by deleting indexed files on the live owner.
 
 ### One Machine Per Identity
 
@@ -234,30 +229,9 @@ When a machine replaces another one, it takes over: `buddydrive recover` does th
 
 ### Folder Policies
 
-- **Encrypted** — folder encryption flag (default true). When enabled, filenames and content are encrypted before being stored on the buddy's machine. Path encryption uses deterministic nonces (same path always encrypts the same way, enabling move detection). Content encryption uses random nonces per chunk (prevents nonce reuse across versions). **A folder flagged encrypted but missing a usable `folder_key` is skipped for the session rather than sent in plaintext**, and the daemon repairs such folders at startup.
-- **Append-only** — prevents remote overwrites and remote deletions of existing local files. Missing files are still created. Because the folder never drops a file, a file deleted on the other side is restored back to it from the append-only copy on a later sync
-- **Buddy-specific** — share a folder with only named buddies (`--buddy` / `[[folders]] buddies`). With no entries the folder goes to every buddy
-
-### Which Side Owns What
-
-The side that owns a folder is the only authority on it. The storage side keeps
-what it is told to keep and never deletes on its own; restores are requests it
-serves back. That asymmetry is what makes a restore onto an empty machine safe:
-a file the buddy has and you do not is *fetched*, and is only *deleted* on the
-buddy when your own index shows you held that path before.
-
-### Where a Buddy's Files Are Kept
-
-Every buddy gets a storage folder of its own: `storage_path` if set, otherwise
-`<storage_base_path>/<buddy-id>` (by default `<data dir>/storage/<buddy-id>`).
-Each folder they share with you is a sub-directory named by its **folder id**, not
-its name, so a buddy's `docs` never mixes with your own `docs`, and renaming a
-folder does not orphan the backup.
-
-Encrypted folders contain only opaque `.blob` files (sealed chunk frames exactly
-as the owner sent them, named by a hash of the encrypted path) plus `.meta`
-JSON sidecars holding size, mode, mtime, content hash and symlink target.
-Unencrypted folders are stored as ordinary files you can browse.
+- **Encrypted** — folder encryption flag (default true). When enabled, filenames and content are encrypted before being stored on the buddy's machine. Path encryption uses deterministic nonces (same path always encrypts the same way, enabling move detection). Content encryption uses random nonces per chunk (prevents nonce reuse across versions).
+- **Append-only** — stored copies are retained when the owner edits or deletes a file. An indexed deletion is not pulled back automatically. This is not a versioned archive.
+- **Buddy-specific** — an empty recipient list means all configured buddies. A nonempty list restricts the folder to those IDs. Removing the last explicit recipient leaves its ID in the list so no other buddy inherits access. Pairing that same ID again reactivates the restriction.
 
 ### Per-Buddy Sync Window and Interval
 
@@ -276,44 +250,40 @@ An empty window means any time; a window may cross midnight. A single time such 
 
 1. `buddydrive init` creates a local buddy identity and config file
 2. `buddydrive start` creates the libp2p node for the running session
-3. The daemon publishes your address to the relay at `/discovery/<derived-key>`, where the key is derived from the pairing code **and the publishing buddy's own id**, so each side of a pair has its own record instead of both overwriting one
-4. The daemon looks up each configured buddy under that buddy's key via the relay API, once the buddy's sync interval is due (every 5 minutes until first contact, then every 30 minutes, or whatever `buddy-sync-interval` says). Writes carry an `X-BD-Discovery-Token` owner token, so a restarted buddy (with a new peer ID) can still replace its own record
-5. The record carries peer ID, **public** addresses, `isPubliclyReachable`, sync time, and relay region. Private LAN addresses are never published; a buddy on your network is configured with `buddy-addresses` instead
-6. Deterministic initiator selection: the side without a public address initiates; if both are the same reachability, the lower buddy UUID initiates
-7. It connects directly when a public TCP address is available, or via relay fallback when configured
-8. Cached addresses in `state.db` are used for graceful degradation when the relay is unavailable
+3. The daemon publishes your address to the relay at `/discovery/<derived-key>`, where the key is derived from the pairing code and publishing buddy ID. The record includes peerId, addresses, `isPubliclyReachable`, sync time, and relay region
+4. The daemon looks up configured buddies using their IDs and the shared code when a sync is due. Records refresh every four hours and expire after six. The scheduler checks once a minute
+5. Deterministic initiator selection: the side without a public address initiates; if both are the same reachability, the lower buddy UUID initiates
+6. It connects directly when a public TCP address is available, or via relay fallback when configured
+7. Cached addresses in `state.db` are used for graceful degradation when the relay is unavailable
 
-Discovery records expire server-side after 6 hours and are re-published every 4
-hours. The scheduler ticks once a minute and dials a buddy when its interval is due and its sync window is open.
+### Release Artifacts
+
+`make release` packages the built CLI and GUI binaries, desktop entry, icons, man pages, README, changelog and `docs/` into a versioned tarball under `release/`, together with `SHA256SUMS`. `make deb` builds the Debian package with the systemd unit, desktop launcher and both man pages. To include an already built package in `release/`, pass its path to `sh scripts/make-release.sh ../buddydrive_<version>-1_<arch>.deb`; stale packages are never picked up automatically. None of these commands publishes or uploads anything; create and push a release tag separately when ready.
 
 ### Recovery and Transport Security
 
 - Direct libp2p connections use Noise transport encryption
 - Recovery setup derives a 32-byte master key from the 12-word phrase
 - Config sync encrypts the serialized config blob with the master key before uploading it to the relay API
-- Normal sync restores missing files by comparing remote file lists with the local folder state
+- An indexed local deletion normally propagates instead. A stored path the owner never had is restored only during a takeover session; a normal sync ignores it
 
 ### Sync Protocol
 
-A session runs per connection: each side's folders are backed up onto the other
-over that one connection, in two rounds (an *owner round* and a *storage round*).
-
-1. Scans folder for changes (polling-based) using streaming BLAKE2b hash. A folder that cannot be fully read is skipped for that session rather than treated as empty
+1. Scans folder for changes (polling-based) using streaming blake2b hash
 2. Detects added, modified, deleted, and moved files (move detection via content hash matching)
-3. Exchanges owner folder lists with the buddy, then handles the folders of the buddy with the **lower UUID** first. The conversation is strictly alternating, which an unbuffered transport needs
+3. Exchanges file lists with buddy (includes encrypted paths and content hashes)
 4. Computes deltas: missing files, modified files, moves, and deletes. A file the
    buddy has and you do not is only deleted when your index shows you held that
-   path before; otherwise it is fetched. That is what makes restore onto an empty
-   machine pull files down instead of wiping the buddy's copy
-5. Transfers chunks (64KB, LZ4 compressed when beneficial, encrypted with random nonces). Encrypted folders send the sealed frames, which the storage side keeps as `.blob` without ever opening them
-6. Both sides update SQLite index
-7. Restored files are hash-verified after write
+   path before; otherwise it stays at the buddy and is restored only in a
+   takeover session. That is what makes restore onto an empty replacement
+   pull files down without wiping the buddy's copy, and keeps a normal sync
+   from accepting files the owner never had
+5. Transfers chunks (64KB, LZ4 compressed when beneficial, encrypted with random nonces)
+6. The owner tracks paths and delete confirmations in SQLite. Encrypted storage uses sidecars
+7. Restores verify the temporary file against the expected hash before replacement
 8. File writes use atomic `.buddytmp` + `flushFile` + `moveFile` for crash safety
 9. The session ends with a session-end exchange in a fixed order, so neither side
    hangs up while the other still has data in flight through a relay
-
-Wire protocol version is **7**; older peers are rejected at the handshake, so
-both buddies must run the same build generation.
 
 ### NAT Traversal
 
@@ -334,7 +304,9 @@ buddydrive config set relay-region eu
 
 ## Configuration
 
-Config file location: `~/.buddydrive/config.toml`
+Config file location: `~/.buddydrive/config.toml`. `BUDDYDRIVE_CONFIG_DIR` overrides the directory; `BUDDYDRIVE_DATA_DIR` defaults to it and controls databases, machine ID, logs and default storage. The example is illustrative: do not copy keys or IDs.
+
+The daemon reloads `config.toml` when its modification time changes. The web interface can update supported settings while running. Folder sharing and schedule changes take effect on the next scan; network and storage-root changes may require a restart. `POST /config/reload` validates the file but does not replace the running daemon’s in-memory settings.
 
 ```toml
 [buddy]
@@ -385,31 +357,21 @@ Discovery records only carry public addresses (plus any `announce_addr`); privat
 buddydrive config set buddy-addresses <buddy-id> /ip4/192.168.1.101/tcp/41721
 ```
 
-Those addresses are dialed first. The buddy still has to be found through discovery once, since that is where its peer ID comes from. Two instances on one network work without a public IP or a relay.
+Those addresses are dialed first. The buddy still has to be found through discovery once, since that is where its peer ID comes from.
+
+### Where a Buddy's Files Are Kept
+
+Every buddy gets a storage folder of its own on your machine: `storage_path` if you set one, otherwise `<storage_base_path>/<buddy-id>` (by default `~/.buddydrive/storage/<buddy-id>`). Each folder the buddy shares with you lives in a sub-folder named by its folder id, so a buddy's `docs` never mixes with your own `docs`. Encrypted folders hold only opaque `.blob` files and small `.meta` sidecars; you cannot read their names or contents. Unencrypted folders are stored as normal files you can browse.
 
 ### Data Files
 
-`BUDDYDRIVE_CONFIG_DIR` and `BUDDYDRIVE_DATA_DIR` override the locations below;
-the Debian package sets them to `/etc/buddydrive` and `/var/lib/buddydrive`.
-
 | Location | Purpose |
 |----------|---------|
-| `<config>/config.toml` | Static configuration (identity, folders, buddies, recovery) |
-| `<data>/state.db` | Runtime state (SQLite): `runtime_status`, `buddy_state`, `folder_state`, `cached_buddy_addrs` |
-| `<data>/index.db` | File metadata index (SQLite) |
-| `<data>/port` | Control API port (written after daemon startup) |
-| `<data>/buddydrive.log` | Log file |
-| `<data>/machine-id` | This installation's machine id, which decides folder ownership at a buddy |
-| `<data>/takeover-pending` | Buddies whose folders this machine is taking over (see below) |
-| `<data>/sync-request` | Folders a control-API sync request asked for |
-| `<data>/storage/<buddy-id>/<folder-id>/` | A buddy's backed-up folders (see above) |
-
-`index.db` decides move and delete detection, so it matters. A folder's rows are
-kept under its **id and path**: renaming keeps them, tombstones included, while a
-new location starts afresh so the buddy's copy is restored there instead of being
-taken as a delete. Deleting `index.db` just forces a full re-hash on the next
-session.
-
+| `~/.buddydrive/config.toml` | Static configuration (identity, folders, buddies, recovery) |
+| `~/.buddydrive/state.db` | Runtime state (SQLite): `runtime_status`, `buddy_state`, `folder_state`, `cached_buddy_addrs` |
+| `~/.buddydrive/index.db` | File metadata index (SQLite) |
+| `~/.buddydrive/port` | Control API port (written after daemon startup) |
+| `~/.buddydrive/buddydrive.log` | Log file |
 
 ## Web GUI
 
@@ -418,50 +380,52 @@ The daemon serves a browser-based UI on the control port. It uses the same REST 
 - **Localhost access**: `http://127.0.0.1:<port>/` — no authentication needed
 - **LAN access**: `http://<ip>:<port>/w/<secret>/` — secret path derived from buddy UUID (first 8 chars, lowercase, no hyphens)
 - Assets are embedded in the binary at compile time via `staticRead` — no external files needed
-- The web GUI provides folder management, buddy pairing, settings, and log viewing
+- The web GUI provides folder management, buddy pairing, settings, log viewing, live session history and requested-sync status. Paths under `$HOME` are displayed as `~/...`.
 
 ## Control API
 
-REST API served by the daemon on `0.0.0.0:17521` by default. The actual port is written to `~/.buddydrive/port` after startup.
+REST API served by the daemon on port `17521` by default, listening on all IPv4 interfaces for LAN access. The loopback-only test build listens on `127.0.0.1`. The actual port is written to `~/.buddydrive/port` after startup.
 
 ### Authentication
 
 - **Localhost** (`127.0.0.1`, `::1`): No authentication required.
 - **LAN**: Requests from non-localhost addresses must use a secret path prefix `/w/<secret>/`. Requests without the correct prefix receive `403 Forbidden`.
 
+The control server uses plain HTTP and exposes sensitive data, including the recovery master key. The LAN prefix is derived from the identity, not a strong password. Restrict the port to trusted hosts; never forward it publicly.
+
 ### Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/status` | Daemon status, identity, peer ID, listen addresses |
-| GET | `/buddies` | Buddy list with connection state |
+| GET | `/status` | Running state, identity and build; check it before controlling a daemon |
+| GET | `/buddies` | Last recorded buddy state and schedules |
 | POST | `/buddies/pairing-code` | Generate pairing code |
-| POST | `/buddies/pair` | Pair with a buddy (requires buddy ID and code) |
-| POST | `/buddies/update` | Edit a buddy's name, pairing code, sync window, sync interval, storage path or known addresses |
+| POST | `/buddies/pair` | Pair with a buddy (`buddyId`, `buddyName`, `code`) |
 | DELETE | `/buddies/:id` | Remove a buddy |
 | GET | `/folders` | Folder list with sync status |
 | POST | `/folders` | Add folder |
-| POST | `/folders/update` | Change a folder's name, path, append-only flag or buddy sharing (identified by `id`; encryption is deliberately not switchable) |
 | DELETE | `/folders/:name` | Remove folder |
-| GET | `/storage` | Per-buddy storage folder, file count and bytes |
-| GET | `/sessions` | Recent sync sessions (live counts while running) and pending sync requests |
-| GET | `/logs` | Recent log lines |
-| POST | `/sync` | Ask the daemon to sync every folder now |
-| POST | `/sync/:folderName` | Ask the daemon to sync one folder now |
-| POST | `/daemon/stop` | Ask the daemon to shut down cleanly |
+| POST | `/buddies/update` | Edit name and schedule |
+| POST | `/folders/update` | Edit a configured folder |
+| GET | `/storage` | Cached storage totals |
+| GET | `/logs` | Recent log output |
+| GET | `/sessions` | Session history, counters and sync request progress |
+| POST | `/daemon/stop` | Request clean shutdown |
+| POST | `/sync` | Queue sync for all folders |
+| POST | `/sync/:folderName` | Queue sync with buddies for this folder; the session covers applicable folders |
 | GET | `/config` | Current saved configuration |
 | POST | `/config` | Update selected config fields (returns `restartRequired` when needed) |
-| POST | `/config/reload` | Reload configuration from disk |
+| POST | `/config/reload` | Read the file; daemon picks up changes on its next poll |
 
 ### Recovery Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/recovery/setup` | Set up recovery with BIP39 mnemonic |
+| POST | `/recovery/setup` | Create and save local keys; upload separately via `/recovery/sync-config` |
 | POST | `/recovery/verify-word` | Verify a single word from the recovery phrase |
-| POST | `/recovery/recover` | Restore config from 12-word mnemonic |
-| GET | `/recovery` | Show current recovery status |
-| POST | `/recovery/export` | Export recovery info |
+| POST | `/recovery/recover` | Verify words against the existing config. Use CLI `recover` for a new machine |
+| GET | `/recovery` | Return recovery keys, including the secret master key |
+| POST | `/recovery/export` | Return recovery keys, including the secret master key |
 | POST | `/recovery/sync-config` | Manually push encrypted config to the relay API |
 
 ### Error Responses
@@ -475,13 +439,12 @@ All errors follow this format:
 }
 ```
 
-Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `FOLDER_EXISTS`, `INVALID_REQUEST`, `INVALID_INDEX`, `MISSING_WORD`, `NO_PENDING_SETUP`, `NOT_FOUND`, `BAD_METHOD`, `INTERNAL_ERROR`, `NO_CONFIG`, `ALREADY_SETUP`, `NOT_SETUP`, `INVALID_MNEMONIC`, `MISMATCH`, `SYNC_FAILED`
+Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `INVALID_REQUEST`, `NOT_FOUND`, `INTERNAL_ERROR`, `NO_CONFIG`, `ALREADY_SETUP`, `NOT_SETUP`, `INVALID_MNEMONIC`, `MISMATCH`, `SYNC_FAILED`
 
 ### Notes
 
 - `POST /config` returns `restartRequired` when the daemon needs a restart for changes to take effect
-- The daemon also reloads config from disk automatically when `config.toml` changes (polls mtime in the discovery loop), so `buddydrive add-folder` takes effect on a running daemon
-- `GET /buddies`, `GET /folders` and `GET /status` read the live rows the daemon writes to `state.db` every couple of seconds, falling back to configured state when the daemon is not running
+- The daemon also reloads config from disk automatically when `config.toml` changes (polls mtime in the discovery loop)
 
 ## Security
 
@@ -493,7 +456,6 @@ Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `FOLDER_EXISTS`, `INV
 | Folder content encryption | libsodium `crypto_secretbox` (XSalsa20-Poly1305) | Encrypt filenames and file contents stored on buddy's machine |
 | Path encryption | Deterministic nonce from folderKey + path | Same path always encrypts to same ciphertext (enables move detection) |
 | Chunk encryption | Random nonce per 64KB chunk | Prevents nonce reuse across file versions |
-| Storage-side sealing | Chunks stored still sealed | The storage side keeps `.blob` frames it never opens; restore streams them back for the owner to decrypt |
 | Recovery config backup | libsodium `crypto_secretbox` | Encrypt config synced to relay |
 | Pairing code | Shared secret | Match buddies, derive discovery keys, HMAC-authenticate relay records, relay fallback |
 | Recovery mnemonic | Standard BIP39 (128-bit entropy + SHA-256 checksum) | Re-derive recovery metadata on a new machine; checksum catches transcription errors |
@@ -502,7 +464,7 @@ Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `FOLDER_EXISTS`, `INV
 | Public key (lookup) | BLAKE2b-256 of master key + Base58 | Relay API lookup key (not an asymmetric public key) |
 | Relay API signing | Ed25519 (derived from master key) | Authenticate relay API mutations (PUT/DELETE) |
 | Content hashing | BLAKE2b-256 (streaming) | File change detection, move detection, restore verification |
-| Folder key derivation | BLAKE2b-256 (masterKey + folder ID) | Per-folder encryption key, stable across renames |
+| Folder key generation | Random 32-byte key stored in config | Per-folder encryption key, stable across renames |
 | Password hashing | Argon2i (`crypto_pwhash_str`) | Password storage with auto-upgrading parameters |
 
 ### Threat Model
@@ -512,8 +474,8 @@ Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `FOLDER_EXISTS`, `INV
 - Network interception on direct libp2p connections (Noise transport)
 - Buddy reading your files (encrypted filenames and content when folder encryption is enabled)
 - Relay compromise for config backup (encrypted with recovery master key)
-- Lost machine (recovery rebuilds config, sync restores files)
-- File corruption (restored files are hash-verified after write)
+- Lost machine (recovery rebuilds config; takeover restores files)
+- File corruption (restored files are verified before replacing the destination)
 
 **Not protected against:**
 
@@ -526,15 +488,13 @@ Common error codes: `FOLDER_NOT_FOUND`, `BUDDY_NOT_FOUND`, `FOLDER_EXISTS`, `INV
 When `encrypted = true` on a folder:
 - **Filenames** are encrypted with deterministic nonces derived from `folderKey + "/path/" + plaintextPath`, then base64-encoded. Same path always produces the same encrypted path, enabling move detection.
 - **File content** is split into 64KB chunks, each encrypted with a random 24-byte nonce prepended to the ciphertext. Random nonces prevent nonce reuse when the same file is modified across versions.
-- **Folder key** is derived from `crypto_generichash(masterKey + "/folder/" + folderId)` when recovery is enabled, or a random key stored in `folder_key` in config.toml otherwise. It is tied to the folder id, not the name, so renaming a folder keeps the backup readable.
-- **Blob names on the buddy's disk are hashes of the encrypted path**, so the directory listing reveals nothing either.
-- The buddy's machine holds the sealed chunks untouched; on restore they are streamed back for the owner to decrypt and verify.
-- Your buddy cannot read filenames or file contents.
-- The content hash your buddy keeps is keyed with the folder key, so it cannot be matched against files they know. They do see each file's size, mtime, permission bits and symlink target in the `.meta` sidecar: that is metadata, not content, but it is metadata.
+- **Folder key** is random, stored base64-encoded as `folder_key` in `config.toml` and included in the encrypted config snapshot.
+- Your buddy stores fully opaque encrypted blobs — they cannot read filenames or content.
+- The content hash your buddy keeps is keyed with the folder key, so it cannot be matched against files they know. They do see each file's size, mtime and permission bits.
 
 When `encrypted = false`:
-- Files are stored plaintext on the buddy's machine for collaboration.
-- Content hashes (BLAKE2b-256) are still used for change detection and move detection.
+- Files are stored plaintext on the buddy’s machine. This is still owner-controlled backup, not collaborative editing. The raw TCP relay does not provide Noise transport protection; unencrypted files are exposed on that path.
+- Content hashes (blake2b-256) are still used for change detection and move detection.
 
 ### Recovery Key Derivation
 
@@ -558,7 +518,7 @@ master key (32 bytes, hex in config.toml [recovery].master_key)
   ├──► Ed25519 (crypto_sign_seed_keypair) → signing keypair for relay API authentication
   │    Headers: X-BD-Verify-Key, X-BD-Version, X-BD-Timestamp, X-BD-Signature
   │
-  └──► BLAKE2b-256 (masterKey + "/folder/" + folderId) → folder key (per-folder encryption key)
+  └──► Decrypt config snapshot → retrieve random folder keys
 ```
 
 BuddyDrive follows the standard BIP39 specification for mnemonic generation and validation (128-bit entropy + SHA-256 checksum), tested against official BIP39 test vectors. The key derivation step diverges from BIP39 by using Argon2i instead of PBKDF2-HMAC-SHA512 — this provides stronger resistance to GPU and ASIC attacks. The consequence is that other BIP39-compatible tools cannot derive the same master key from a BuddyDrive mnemonic.
@@ -586,73 +546,24 @@ buddydrive logs
 buddydrive config
 ```
 
-`Address already in use` means another instance (or another daemon) holds the
-port — see below.
-
 ### Can't connect to buddy
 
-1. Both peers need `buddydrive start` running
-2. Check stored buddies with `buddydrive list-buddies`
-3. Both sides must hold the **same** pairing code; a code generated on each side
-   leaves two codes that can never meet (`buddydrive config set\
-   buddy-pairing-code <buddy-id> <code>` fixes one)
+1. Both peers need internet access
+2. Both peers need `buddydrive start` running
+3. Check stored buddies with `buddydrive list-buddies`
 4. For direct mode, verify port forwarding and `announce_addr`
 5. For relay mode, verify `relay-region`, `api-base-url`, and matching pairing codes
-6. Same network? Set `buddy-addresses` on both sides — private addresses are
-   never published, so a LAN buddy is otherwise invisible
 
 ### Files not syncing
 
 1. Check daemon logs with `buddydrive logs`
 2. Check folder configuration with `buddydrive list-folders`
-3. A sync session runs when the daemons **connect**. A long-lived connection is
-   left alone by the discovery loop, so changes appear on the next session —
-   restart one side to force one
-4. `buddydrive status` does not show live connection state; use `GET /buddies` or
-   the web GUI
-5. Missing files are restored through normal sync after connectivity returns
-6. A folder that cannot be fully read (unplugged disk, permissions) is skipped
-   for that session and the log says so — that is deliberate: scanning it as
-   empty used to delete the buddy's whole backup
-7. `POST /sync` and `POST /sync/<folder>` only *queue* a request: the daemon's status loop picks it up within a couple of seconds, and only if it is running
+3. `buddydrive status` shows saved configuration. Check `GET /sessions` and `GET /folders` for failed, skipped or refused folders. An indexed deletion is not recovered by reconnecting.
 
 ### Address already in use
 
 Set different `listen_port` values in each instance's config, and use different `--port` values when starting the daemons.
 
-### `buddydrive status` shows buddies as offline
+### Limits and roadmap
 
-Expected. The CLI status command reads configured state; for live connectivity use the web GUI or `curl http://127.0.0.1:17521/buddies`.
-
-### Storage folder growing, local folder fine
-
-That is the design: the storage side keeps every version of a blob until the
-owner says to remove it. Deleting the file on the owning side removes it on the
-next session. Blobs are content-addressed, so two identical files in one folder
-may share nothing (paths differ) — do not expect deduplication.
-
-## Roadmap
-
-- [x] Encrypted backup (filenames + content encrypted on buddy's machine)
-- [x] Per-buddy storage folders and per-folder buddy sharing
-- [x] Move and delete propagation (owner-authoritative)
-- [x] Content-hash-based sync (streaming BLAKE2b)
-- [x] Per-buddy sync scheduling
-- [x] Deterministic initiator selection (CGNAT-correct)
-- [x] GTK4 desktop app
-- [x] Web GUI (browser-based, served from daemon)
-- [x] Bandwidth limiting
-- [x] Clean daemon shutdown (`stop`, `Ctrl+C`, `SIGTERM`)
-- [ ] Delta sync (rolling hash for partial-chunk diffs)
-- [ ] Connection reuse before dialing, and upgrading a relay connection to direct
-- [ ] Keepalive and prompt redial for long-lived CGNAT connections
-- [ ] Manual direct dial behind `buddydrive connect`
-- [ ] Retrying a queued sync request that could not be served
-- [ ] System tray integration
-- [ ] Auto-start on boot (a systemd unit ships in the Debian package)
-- [ ] Buddy-backed config fetch for recovery
-- [ ] Pagination for very large folder listings (a single framed message, 30 MB cap)
-- [ ] Package for other distros (rpm, brew)
-- [ ] More than one buddy per folder with conflict handling
-- [ ] Selective sync (ignore patterns)
-- [ ] Version history
+BuddyDrive 0.2.0 uses wire protocol version 7. Both peers must run compatible protocol 7 builds. Folder lists must fit in one 30 MiB message. The sibling relay limits sessions to 64 MiB and 30 minutes. Use direct connectivity for large transfers. See the [development plan](PLAN.md) for open work and the [architecture](architecture.md) for the session flow.

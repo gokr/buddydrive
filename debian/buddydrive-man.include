@@ -1,63 +1,46 @@
 [NAME]
-buddydrive \- P2P encrypted folder backup for you and your buddies
+buddydrive \- back up folders to a trusted peer
 
 [DESCRIPTION]
-BuddyDrive backs up folders to a buddy across the internet, bypassing NATs and firewalls. No cloud. No middleman. Just peer-to-peer encrypted backup.
+BuddyDrive stores encrypted file contents and filenames on another machine by default.
+Discovery and encrypted configuration storage use the relay API.
+Direct connections use libp2p Noise. The fallback TCP relay provides no transport encryption.
 .PP
-Each buddy keeps your folders encrypted in a storage folder of their own, so they are storage, not a co-author: they cannot read your file names or your data. The side that owns a folder is the only authority on moves, deletes and restores.
-.PP
-BuddyDrive consists of two main components:
-.TP
-.B buddydrive
-The command-line interface and sync daemon. This is the core component that handles folder synchronization, peer discovery through the relay API, NAT traversal, and end-to-end encryption using XSalsa20-Poly1305.
-.TP
-.B buddydrive-gui
-A GTK4 desktop application for monitoring and configuration. Provides a graphical interface to view sync status, manage folders and buddies, and configure settings.
+The owner controls changes. Deleting an indexed file normally deletes its backup.
+Run sync-config after changing settings. Recovery requires the words, a current
+configuration snapshot and an available buddy with the files. Stored files with
+no local index record are restored only in a takeover session, not a normal sync.
 
 [FILES]
 .TP
 .I ~/.buddydrive/config.toml
-Configuration file
-.TP
-.I ~/.buddydrive/state.db
-Runtime state database
+Identity, pairing codes and secret keys. Protect this file.
 .TP
 .I ~/.buddydrive/index.db
-File metadata index
+Owner file index and pending deletes.
+.TP
+.I ~/.buddydrive/state.db
+Daemon status and session history.
 .TP
 .I ~/.buddydrive/storage/
-A buddy's backed-up folders, one directory per buddy and folder id
-
-[ENVIRONMENT]
-.TP
-.B BUDDYDRIVE_CONFIG_DIR
-Directory holding config.toml (default ~/.buddydrive)
-.TP
-.B BUDDYDRIVE_DATA_DIR
-Directory holding state.db, index.db, storage and logs (default: the config dir)
+Default storage for incoming backups.
 
 [EXAMPLES]
-.TP
-Initialize BuddyDrive:
+Initialize both peers and exchange IDs. Run these commands on the owner,
+sending the printed pairing command privately to the other peer:
+.PP
+.nf
 buddydrive init
-.TP
-Add a folder to back up:
-buddydrive add-folder ~/Documents --name docs
-.TP
-Generate a pairing code for a buddy:
-buddydrive add-buddy --generate-code --id <buddy-id>
-.TP
-Start the sync daemon:
+buddydrive add-buddy --generate-code --id BUDDY_ID
+buddydrive add-folder ~/Documents --name docs --buddy BUDDY_ID
+buddydrive setup-recovery
 buddydrive start
-.TP
-Stop it again:
-buddydrive stop
-.TP
-View configured state:
-buddydrive status
+.fi
+.PP
+Run start on the storage peer as well. Keep the control port private.
 
 [SEE ALSO]
 buddydrive-gui(1)
 
 [AUTHOR]
-Goran Krampe <goran.krampe@gmail.com>
+Göran Krampe <goran.krampe@gmail.com>

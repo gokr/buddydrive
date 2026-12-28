@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 552" role="img" aria-labelledby="h-title h-desc">
+  <title id="h-title">Encrypted backup from your computer to a friend</title>
+  <desc id="h-desc">Your folder of files is encrypted and transferred over a secure connection to your buddy's storage.</desc>
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#113649"/><stop offset="1" stop-color="#081F30"/></linearGradient>
+    <linearGradient id="panel2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#173E4F"/><stop offset="1" stop-color="#0B2739"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7AF7E3"/><stop offset="1" stop-color="#0CA39A"/></linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFE0A6"/><stop offset="1" stop-color="#F19A54"/></linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#60EFD9" stop-opacity=".1"/><stop offset=".5" stop-color="#60EFD9"/><stop offset="1" stop-color="#F6B36E"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop stop-color="#3DE5D0" stop-opacity=".24"/><stop offset="1" stop-color="#3DE5D0" stop-opacity="0"/></radialGradient>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000914" flood-opacity=".55"/></filter>
+  </defs>
+
+  <circle cx="363" cy="258" r="286" fill="url(#glow)"/>
+  <g opacity=".35" stroke="#7AF7E3" stroke-width="1">
+    <path d="M40 95H680M40 165H680M40 235H680M40 305H680M40 375H680M40 445H680" stroke-dasharray="3 13"/>
+    <path d="M92 42V480M170 42V480M248 42V480M326 42V480M404 42V480M482 42V480M560 42V480M638 42V480" stroke-dasharray="3 13"/>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="34" y="94" width="274" height="328" rx="28" fill="url(#panel)" stroke="#A3FFF1" stroke-opacity=".2" stroke-width="2"/>
+    <rect x="54" y="114" width="234" height="288" rx="16" fill="#0B2637"/>
+    <rect x="62" y="86" width="218" height="21" rx="10" fill="#174557"/>
+  </g>
+
+  <g transform="translate(75 139)">
+    <path d="M5 25Q5 7 23 7H83L103 27H183Q202 27 202 46V121Q202 141 182 141H23Q5 141 5 121Z" fill="url(#amber)"/>
+    <path d="M25 61Q25 43 43 43H100L119 62H171Q191 62 191 82V150Q191 170 171 170H43Q25 170 25 150Z" fill="url(#teal)" stroke="#082532" stroke-width="7"/>
+    <rect x="79" y="86" width="59" height="70" rx="17" fill="#F2FFFC"/>
+    <circle cx="108" cy="116" r="11" fill="#0A3440"/>
+    <path d="M102 123H114L119 148H97Z" fill="#0A3440"/>
+  </g>
+  <text x="171" y="453" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="19" font-weight="600" fill="#E6FBF7">Your files</text>
+  <text x="171" y="474" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="13" fill="#82B3B9">private by default</text>
+
+  <g filter="url(#shadow)">
+    <rect x="412" y="70" width="274" height="328" rx="28" fill="url(#panel2)" stroke="#FFE0A6" stroke-opacity=".2" stroke-width="2"/>
+    <rect x="432" y="90" width="234" height="288" rx="16" fill="#0D2D3A"/>
+    <rect x="440" y="62" width="218" height="21" rx="10" fill="#234754"/>
+  </g>
+
+  <g transform="translate(459 110) scale(.86)">
+    <rect x="18" y="38" width="168" height="22" rx="8" fill="#1B4B58"/>
+    <rect x="18" y="76" width="168" height="42" rx="10" fill="#123E4C" stroke="#6CF3DF" stroke-opacity=".18"/>
+    <rect x="18" y="130" width="168" height="42" rx="10" fill="#123E4C" stroke="#FFD89A" stroke-opacity=".17"/>
+    <rect x="18" y="184" width="168" height="42" rx="10" fill="#123E4C" stroke="#6CF3DF" stroke-opacity=".18"/>
+    <circle cx="44" cy="97" r="10" fill="#5FE8D4"/><rect x="63" y="88" width="91" height="7" rx="3.5" fill="#64B8B7"/><rect x="63" y="102" width="57" height="5" rx="2.5" fill="#3E7E84"/>
+    <circle cx="44" cy="151" r="10" fill="#F6B36E"/><rect x="63" y="142" width="78" height="7" rx="3.5" fill="#C6A47D"/><rect x="63" y="156" width="49" height="5" rx="2.5" fill="#7E7368"/>
+    <circle cx="44" cy="205" r="10" fill="#5FE8D4"/><rect x="63" y="196" width="98" height="7" rx="3.5" fill="#64B8B7"/><rect x="63" y="210" width="66" height="5" rx="2.5" fill="#3E7E84"/>
+    <rect x="44" y="258" width="115" height="12" rx="6" fill="#1D5362"/>
+    <rect x="44" y="280" width="73" height="8" rx="4" fill="#163F4E"/>
+  </g>
+  <text x="549" y="453" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="19" font-weight="600" fill="#E6FBF7">Your buddy's storage</text>
+  <text x="549" y="474" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="13" fill="#82B3B9">encrypted and unreadable</text>
+
+  <path d="M306 248 C348 248 360 248 408 248" fill="none" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M352 238L368 248L352 258" fill="none" stroke="#7AF7E3" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+  <circle cx="358" cy="248" r="37" fill="#0B2A3B" stroke="#76F3DF" stroke-opacity=".5" stroke-width="2"/>
+  <rect x="345" y="239" width="26" height="23" rx="6" fill="url(#teal)"/>
+  <path d="M350 239V232A8 8 0 0 1 366 232V239" fill="none" stroke="#D5FFF6" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="358" cy="250" r="3.2" fill="#0A3440"/>
+  <path d="M356.2 252H359.8L360.9 259H355.1Z" fill="#0A3440"/>
+
+  <g transform="translate(64 501)">
+    <rect width="238" height="39" rx="19.5" fill="#0E3041" stroke="#7AF7E3" stroke-opacity=".22"/>
+    <circle cx="23" cy="19.5" r="6" fill="#75F3DF"/>
+    <text x="39" y="25" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#C7F8F0">Direct Noise or relay fallback</text>
+  </g>
+  <g transform="translate(418 501)">
+    <rect width="238" height="39" rx="19.5" fill="#0E3041" stroke="#FFD89A" stroke-opacity=".22"/>
+    <circle cx="23" cy="19.5" r="6" fill="#F6B36E"/>
+    <text x="39" y="25" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#FFF0D6">One code, two copies</text>
+  </g>
+</svg>

@@ -4,21 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>How It Works - BuddyDrive</title>
-    <meta name="description" content="Technical architecture of BuddyDrive: peer-to-peer networking, encrypted backup, relay-backed recovery, and file restore through normal sync.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <meta name="description" content="How BuddyDrive connects peers, stores encrypted files, detects changes and restores a replacement machine.">
+    <meta name="theme-color" content="#071a2b">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="images/buddydrive-icon.png" type="image/png">
+    <link rel="icon" href="images/favicon.png" type="image/png">
+    <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <nav class="navbar">
         <div class="container">
-            <a href="index.html" class="logo">
-                <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                <span class="logo-text">BuddyDrive</span>
+            <a href="index.html" class="logo" aria-label="BuddyDrive home">
+                <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                <span class="logo-text">Buddy<em>Drive</em></span>
             </a>
-            <button class="nav-toggle" aria-label="Toggle navigation">
+            <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
             <ul class="nav-menu">
@@ -26,265 +27,77 @@
                 <li><a href="security.html">Security</a></li>
                 <li><a href="how-it-works.html">How It Works</a></li>
                 <li><a href="docs.html">Docs</a></li>
-                <li><a href="https://github.com/gokr/buddydrive" class="nav-cta">GitHub</a></li>
+                <li><a href="about.html">About</a></li>
+                <li><a href="https://github.com/gokr/buddydrive/releases" class="nav-cta">Releases</a></li>
             </ul>
         </div>
     </nav>
-
     <header class="page-header">
         <div class="container">
+            <p class="eyebrow">BuddyDrive 0.2.0</p>
             <h1>How It Works</h1>
-            <p>Encrypted backup, peer discovery, relay fallback, and relay-backed recovery.</p>
+            <p>Encrypted backup, peer discovery, relay fallback, and recovery.</p>
         </div>
     </header>
-
-    <main class="content-page">
-        <h2>Architecture</h2>
-        <p>BuddyDrive uses peer-to-peer networking with encrypted backup, relay fallback, and relay-backed config recovery.</p>
-        <pre><code>┌─────────────────┐                    ┌─────────────────┐
-│  Your Machine   │                    │ Buddy's Machine │
-│                 │                    │                 │
-│  ┌───────────┐  │   direct/relay     │  ┌───────────┐  │
-│  │ BuddyDrive│◄─┼───────────────────┼──►│ BuddyDrive│  │
-│  └───────────┘  │                    │  └───────────┘  │
-│       │         │                    │       │         │
-│       ▼         │                    │       ▼         │
-│  ┌───────────┐  │                    │  ┌───────────┐  │
-│  │  Files    │  │                    │  │ Encrypted │  │
-│  │ (plain)   │  │                    │  │  Blobs    │  │
-│  └───────────┘  │                    │  └───────────┘  │
-└─────────────────┘                    └─────────────────┘</code></pre>
-
-        <h2>Components</h2>
-
-        <h3>Daemon</h3>
-        <p>The daemon runs in the foreground today and contains:</p>
-        <ul>
-            <li><strong>libp2p node</strong> - direct transport</li>
-            <li><strong>Discovery service</strong> - relay API buddy lookup</li>
-            <li><strong>Sync manager</strong> - folder scan and sync orchestration</li>
-            <li><strong>Control API</strong> - localhost HTTP API for the GUI</li>
-            <li><strong>SQLite state</strong> - runtime status and file index tracking</li>
-        </ul>
-
-        <h3>GUI</h3>
-        <p>The GTK4 app shows:</p>
-        <ul>
-            <li>Buddy connection state</li>
-            <li>Folder sync status</li>
-            <li>Folder and buddy configuration</li>
-            <li>Pairing and control actions</li>
-        </ul>
-
-        <h3>CLI</h3>
-        <p>The CLI handles:</p>
-        <ul>
-            <li>Initial setup</li>
-            <li>Pairing</li>
-            <li>Relay configuration</li>
-            <li>Recovery setup and restore</li>
-            <li>Manual inspection of config, folders, buddies, and logs</li>
-        </ul>
-
-        <h2>Networking</h2>
-
-        <h3>libp2p Stack</h3>
-        <table class="comparison-table">
-            <thead>
-                <tr>
-                    <th>Layer</th>
-                    <th>Protocol</th>
-                    <th>Purpose</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>Transport</td>
-                    <td>TCP</td>
-                    <td>Direct connection</td>
-                </tr>
-                <tr>
-                    <td>Security</td>
-                    <td>Noise</td>
-                    <td>Direct transport encryption</td>
-                </tr>
-                <tr>
-                    <td>Muxer</td>
-                    <td>Yamux</td>
-                    <td>Multiplexing</td>
-                </tr>
-                <tr>
-                    <td>Discovery</td>
-                    <td>Relay API</td>
-                    <td>Find buddy addresses via pairing-code-derived keys</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <h3>Peer Discovery</h3>
-        <p>How two buddies find each other:</p>
-        <ol>
-            <li>Each daemon publishes its address record to the relay API at <code>/discovery/&lt;derived-key&gt;</code>, where the key is derived from the pairing code (HMAC-authenticated)</li>
-            <li>The daemon looks up configured buddies using the same derived key (every 10 minutes)</li>
-            <li>It reads the peer ID, advertised multiaddrs, reachability flag, and sync time from the record</li>
-            <li>Deterministic initiator selection: the side without a public address initiates; if both same reachability, lower buddy UUID initiates</li>
-            <li>It dials a public TCP address directly, or falls back to a relay when configured</li>
-            <li>Cached addresses in <code>state.db</code> allow reconnection when the relay is temporarily unavailable</li>
-        </ol>
-
-        <h3>NAT Traversal</h3>
-        <ul>
-            <li><strong>Public TCP address</strong> - direct connection when <code>announce_addr</code> points to a reachable public address</li>
-            <li><strong>UPnP</strong> - automatic port forwarding attempt when no explicit <code>announce_addr</code> is set</li>
-            <li><strong>Relay fallback</strong> - used when <code>relay_region</code> is set and both sides store the same <code>pairing_code</code></li>
-            <li><strong>Deterministic initiator</strong> - the side without a public address initiates; if both same reachability, lower buddy UUID initiates</li>
-            <li><strong>Always accept incoming</strong> - incoming connections from known buddies are accepted regardless of sync time</li>
-        </ul>
-
-        <h2>File Sync</h2>
-
-        <h3>Change Detection</h3>
-        <p>The sync manager monitors configured folders:</p>
-        <ol>
-            <li>Scan files in the folder using streaming blake2b hash (64KB chunks, never full file in memory)</li>
-            <li>Capture path, encrypted path, size, mtime, content hash, mode, and symlink target</li>
-            <li>Compare against the previous index</li>
-            <li>Detect added, modified, deleted, and moved files (move detection via content hash matching)</li>
-        </ol>
-
-        <h3>Transfer Protocol</h3>
-        <p>File transfer uses a chunked protocol with encryption:</p>
-        <pre><code>File list exchange → Delta computation (moves, deletes, missing) → Chunked transfer → Hash verification</code></pre>
-        <p>Chunks are sent in 64KB blocks. LZ4 compression is used when it helps. When folder encryption is enabled, chunks are encrypted with random nonces (XSalsa20-Poly1305). Paths are encrypted with deterministic nonces so the same filename always encrypts the same way.</p>
-        <p>Restored files are hash-verified after write.</p>
-
-        <h3>Restore Behavior</h3>
-        <p>Restore is just sync in the opposite direction:</p>
-        <ol>
-            <li>One side advertises a file in its folder list</li>
-            <li>The other side sees the file is missing locally</li>
-            <li>The sync session requests the missing file</li>
-            <li>The file is recreated locally and hash-verified</li>
-        </ol>
-        <p>If the destination folder is append-only and already has a file with that name, the local file is kept.</p>
-
-        <h3>SQLite State</h3>
-        <p>BuddyDrive keeps runtime and file state in SQLite under <code>~/.buddydrive/</code>.</p>
-
-        <h2>Recovery Flow</h2>
-
-        <h3>Setup Recovery</h3>
-        <ol>
-            <li><code>buddydrive setup-recovery</code> generates 128 bits of random entropy</li>
-            <li>A SHA-256 checksum is computed and the entropy + checksum is encoded as a 12-word BIP39 mnemonic</li>
-            <li>The mnemonic is fed through Argon2i (256 MB memory) to produce a 64-byte seed, then BLAKE2b to produce the 32-byte master key</li>
-            <li>Recovery metadata is stored in <code>[recovery]</code> in <code>config.toml</code></li>
-            <li>The serialized config is encrypted with the master key and uploaded to the relay</li>
-        </ol>
-
-        <h3>Recover On A New Machine</h3>
-        <ol>
-            <li><code>buddydrive recover</code> asks for the 12-word phrase</li>
-            <li>BuddyDrive derives the same master key (Argon2i + BLAKE2b)</li>
-            <li>It fetches the encrypted config blob from the relay</li>
-            <li>The config is decrypted and saved locally</li>
-            <li>Starting the daemon lets normal sync restore missing files</li>
-            <li>On that sync the new machine becomes the owner of its folders at each buddy; the old machine is refused from then on (<code>buddydrive takeover</code> does the same for a config copied by hand)</li>
-        </ol>
-
-        <h2>Control API</h2>
-        <p>Local HTTP server (default port 17521) for GUI communication. Localhost connections require no authentication; LAN connections must use a secret path prefix <code>/w/&lt;secret&gt;/</code>.</p>
-        <table class="comparison-table">
-            <thead>
-                <tr>
-                    <th>Endpoint</th>
-                    <th>Purpose</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr><td><code>GET /status</code></td><td>Runtime status</td></tr>
-                <tr><td><code>GET /buddies</code></td><td>Buddy list with connection state</td></tr>
-                <tr><td><code>GET /folders</code></td><td>Folder list with sync status</td></tr>
-                <tr><td><code>GET /storage</code></td><td>What each buddy stores here</td></tr>
-                <tr><td><code>GET /sessions</code></td><td>Recent sync sessions and data transferred</td></tr>
-                <tr><td><code>GET /config</code></td><td>Current saved configuration</td></tr>
-                <tr><td><code>GET /logs</code></td><td>Recent log entries</td></tr>
-                <tr><td><code>GET /recovery</code></td><td>Export recovery metadata</td></tr>
-                <tr><td><code>POST /folders</code></td><td>Add folder</td></tr>
-                <tr><td><code>DELETE /folders/:name</code></td><td>Remove folder</td></tr>
-                <tr><td><code>POST /buddies/pair</code></td><td>Pair buddy through the local API</td></tr>
-                <tr><td><code>POST /buddies/pairing-code</code></td><td>Generate pairing code</td></tr>
-                <tr><td><code>DELETE /buddies/:id</code></td><td>Remove buddy</td></tr>
-                <tr><td><code>POST /sync/:folder</code></td><td>Sync with the folder's buddies now</td></tr>
-                <tr><td><code>POST /config</code></td><td>Update selected config fields</td></tr>
-                <tr><td><code>POST /config/reload</code></td><td>Reload config from disk</td></tr>
-                <tr><td><code>POST /recovery/setup</code></td><td>Generate recovery phrase</td></tr>
-                <tr><td><code>POST /recovery/verify-word</code></td><td>Verify recovery word</td></tr>
-                <tr><td><code>POST /recovery/recover</code></td><td>Recover from mnemonic</td></tr>
-                <tr><td><code>POST /recovery/export</code></td><td>Export recovery metadata</td></tr>
-                <tr><td><code>POST /recovery/sync-config</code></td><td>Sync config to relay</td></tr>
-                <tr><td><code>POST /daemon/stop</code></td><td>Request daemon stop</td></tr>
-            </tbody>
-        </table>
-
-        <h2>Limitations</h2>
-
-        <h3>Current</h3>
-        <ul>
-            <li>Sync uses deterministic initiator selection (CGNAT-correct)</li>
-            <li>Buddy-backed config fetch for <code>recover</code> is not implemented yet (relay path works)</li>
-            <li>No delta sync for large files (partial-chunk diffs)</li>
-            <li>No selective download</li>
-        </ul>
-
-        <h3>Planned</h3>
-        <ul>
-            <li>Better background daemon management</li>
-            <li>Multiple buddies per folder</li>
-            <li>Delta sync (rolling hash for partial-chunk diffs)</li>
-            <li>Connection upgrade (replace relay with direct when possible)</li>
-            <li>Long-lived CGNAT connections (keepalive)</li>
-            <li>Buddy-backed config fetch for recovery</li>
-        </ul>
-
-        <p>See <a href="features.html">Features</a> for user-facing capabilities or <a href="security.html">Security</a> for current security scope.</p>
+    <main class="content-page" id="main">
+<h2 id="one-connection-two-independent-backups">One connection, two independent backups</h2>
+<p>Both daemons publish discovery records under a key derived from the shared pairing code and their own distinct IDs. Records contain a peer ID, advertised public addresses, reachability, schedule and relay region. They expire after six hours and refresh every four hours. Private listen addresses are not published; configure <code>buddy-addresses</code> for a LAN peer.</p>
+<p>The peer without a public address normally initiates. If reachability is equal, the lower ID initiates. A direct connection uses libp2p Noise and Yamux. If the peers cannot connect directly, both can join a TCP relay with the same token. The relay forwards bytes; folder encryption is separate from transport security.</p>
+<h2 id="changes-and-storage">Changes and storage</h2>
+<p>Each owner keeps a local SQLite index. The peers exchange folder lists, process the lower ID’s folders first and then reverse roles. The owner directs moves and deletions. During a takeover session the owner requests stored files it has no index row for; a normal sync ignores them, so a buddy cannot inject files into your folders. The storage side also fetches files it needs for its own backup. Both sides exchange session-end messages before closing.</p>
+<p>Encrypted copies live under the owner ID and folder ID in the buddy’s storage directory. A <code>.blob</code> contains encrypted chunks. A <code>.meta</code> sidecar records the sealed path, keyed hash and metadata. The buddy does not need your local index.</p>
+<p>An indexed deletion normally propagates, not restores. The owner retains a deletion record until the relevant buddies confirm. An unreadable folder is skipped rather than treated as empty.</p>
+<h2 id="losing-a-machine">Losing a machine</h2>
+<p>The 12 words unlock the configuration snapshot on the API. It holds the random folder keys, paths and buddy details. After you retire the original machine, the replacement claims ownership on its first sync. Because that session is a takeover, a fresh index lets it request previously unseen stored paths from the buddy; a normal sync would ignore them. Restored files and symlinks are verified in a temporary file before replacing the destination; the rebuilt index makes a subsequent sync transfer nothing.</p>
+<h2 id="practical-limits">Practical limits</h2>
+<p>BuddyDrive 0.2.0 uses wire protocol version 7, so both peers must run compatible protocol 7 builds. A file list must fit in a 30 MiB message. The reference relay limits sessions to 64 MiB or 30 minutes. Prefer direct connectivity for large backups. Configuration recovery from a buddy without the API is not implemented; schedule and transport edge cases are tracked in the <a href="https://github.com/gokr/buddydrive/blob/master/docs/PLAN.md">development plan</a>.</p>
+<p><a href="docs.html">CLI walkthrough</a> · <a href="https://github.com/gokr/buddydrive/blob/master/docs/MANUAL.md">Technical reference</a></p>
     </main>
-
     <footer class="footer">
         <div class="container">
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="index.html" class="logo">
-                        <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                        <span class="logo-text">BuddyDrive</span>
+                        <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                        <span class="logo-text">Buddy<em>Drive</em></span>
                     </a>
-                    <p>Backup your life, with a friend.</p>
+                    <p>Encrypted backup with someone you trust. No accounts, no subscription, no readable copy on someone else's cloud.</p>
                 </div>
                 <div class="footer-column">
-                    <h4>Resources</h4>
+                    <h4>Project</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive">GitHub</a></li>
-                        <li><a href="docs.html">Documentation</a></li>
-                        <li><a href="features.html">Features</a></li>
-                        <li><a href="security.html">Security</a></li>
-                        <li><a href="how-it-works.html">How It Works</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive">Source code</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/releases">Releases</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/CHANGELOG.md">Changelog</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
                     </ul>
                 </div>
                 <div class="footer-column">
-                    <h4>Community</h4>
+                    <h4>Guides</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
-                        <li><a href="https://github.com/gokr/buddydrive/discussions">Discussions</a></li>
+                        <li><a href="docs.html">Getting started</a></li>
+                        <li><a href="docs.html#one-computer-recovery-drill">Recovery drill</a></li>
+                        <li><a href="features.html">Features</a></li>
+                        <li><a href="how-it-works.html">How it works</a></li>
+                        <li><a href="about.html">About</a></li>
+                    </ul>
+                </div>
+                <div class="footer-column">
+                    <h4>Reference</h4>
+                    <ul>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/MANUAL.md">Manual</a></li>
+                        <li><a href="security.html">Security notes</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/PLAN.md">Development plan</a></li>
+                        <li><a href="LICENSE.txt">MIT License</a></li>
                     </ul>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>Released under the MIT License.</p>
-                <p>100% Open Source. Your data, your rules.</p>
+                <span>BuddyDrive 0.2.0 · MIT License</span>
+                <span>Direct connections use Noise. Relay traffic carries folder-level encryption; the relay adds no transport encryption.</span>
             </div>
         </div>
     </footer>
-
     <script src="script.js"></script>
 </body>
 </html>

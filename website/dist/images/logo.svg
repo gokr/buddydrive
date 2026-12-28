@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">BuddyDrive</title>
+  <desc id="desc">A folder with a keyhole, backed by a second folder.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071A2B"/>
+      <stop offset="1" stop-color="#0C3540"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE0A6"/>
+      <stop offset="1" stop-color="#F19A54"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7AF7E3"/>
+      <stop offset="1" stop-color="#0A9E94"/>
+    </linearGradient>
+    <linearGradient id="keyhole" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6FFFD"/>
+      <stop offset="1" stop-color="#D3FAF3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".38" cy=".30" r=".78">
+      <stop offset="0" stop-color="#44E3D2" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#44E3D2" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <rect x="8" y="8" width="496" height="496" rx="109" fill="none" stroke="#B9FFF4" stroke-opacity=".13" stroke-width="2"/>
+
+  <g>
+    <path d="M126 180 Q126 142 164 142 H235 L270 177 H354 Q391 177 391 214 V342 Q391 380 352 380 H164 Q126 380 126 342 Z" fill="url(#amber)"/>
+    <path d="M126 180 Q126 142 164 142 H235 L270 177 H354 Q391 177 391 214" fill="none" stroke="#FFF3D6" stroke-opacity=".35" stroke-width="4"/>
+  </g>
+
+  <g>
+    <path d="M171 224 Q171 184 211 184 H279 L308 213 H379 Q420 213 420 254 V381 Q420 421 380 421 H211 Q171 421 171 381 Z" fill="url(#teal)"/>
+    <path d="M171 224 Q171 184 211 184 H279 L308 213 H379 Q420 213 420 254" fill="none" stroke="#D2FFF7" stroke-opacity=".38" stroke-width="5"/>
+  </g>
+
+  <g>
+    <rect x="261" y="229" width="112" height="142" rx="30" fill="url(#keyhole)"/>
+    <circle cx="317" cy="289" r="22" fill="#0A3440"/>
+    <path d="M305 304 H329 L340 353 Q341 359 334 359 H300 Q293 359 294 353 Z" fill="#0A3440"/>
+    <circle cx="312" cy="282" r="6" fill="#85F6E4" fill-opacity=".65"/>
+  </g>
+</svg>

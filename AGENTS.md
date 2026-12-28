@@ -67,11 +67,6 @@ There is no separate lint or typecheck command. The Nim compiler performs full t
 - `-d:ssl` — enabled in config.nims
 - `-d:gtk4` — enable GTK4 GUI build
 - `-d:chronicles_log_level=ERROR` — set in config.nims
-- macOS: libsodium is linked from `/usr/local/lib` and `/opt/homebrew/lib` (`config.nims`)
-
-Building requires `clang` and `libclang-dev` in addition to `g++`: the libp2p
-dependency tree pulls in `futhark` (via `lz4wrapper`) and `boringssl` (via
-`lsquic`), both of which need a C toolchain at build time.
 
 ## Architecture
 
@@ -112,7 +107,7 @@ src/
         ├── session.nim         # Sync sessions (owner round + storage round per buddy)
         ├── storage.nim         # Storage side: a buddy's folders kept on our disk
         ├── policy.nim          # Per-buddy sync time window
-        └── config_sync.nim     # Config sync to relay/buddies, recovery logic
+        └── config_sync.nim     # Config sync to relay, recovery logic
 ```
 
 ### Relay Server
@@ -192,7 +187,7 @@ tests/
 - **Streaming hash**: use `crypto_generichash_init/update/final` for large files — never read full file into memory
 - **Deterministic path encryption**: derive nonce from `folderKey + "/path/" + plaintextPath` so same path always encrypts to same ciphertext (enables move detection)
 - **Chunk encryption with random nonces**: each chunk gets a random nonce (24 bytes, prepended to ciphertext). Deterministic nonces are unsafe for content — same (file, offset) may have different plaintext across versions, causing nonce reuse.
-- **Folder key from stable ID**: `folderKey = generichash(masterKey + "/folder/" + folderId)`. `folderId` is a UUID, not the folder name, so renaming doesn't orphan remote data.
+- **Random folder key**: `newSyncFolder` generates a random key saved in the encrypted config snapshot. `folderId` is a UUID, not the folder name, so renaming doesn't orphan remote data.
 
 ## Current Sync Model
 
@@ -203,7 +198,7 @@ The new sync model is now **largely implemented**. See `docs/PLAN.md` for the fu
 - **Opaque blobs**: encrypted folders are stored as `<hh>/<hash>.blob` (sealed chunk frames as sent) plus a `.meta` JSON sidecar. Unencrypted folders are stored as plain files.
 - **Paths from a buddy go through `safeJoin`** (`scanner.nim`) before touching disk. It also refuses `.buddytmp` names, and `applyFileMetadata` never follows a symlink: in unencrypted storage a buddy's symlink is a real link.
 - **Per-buddy sync_window + sync_interval**: `sync_window = "HH:MM-HH:MM"` (empty = any time; legacy `sync_time = "HH:MM"` is read as ±15 min) and `sync_interval = "30m"/"2h"` (empty = 5m until first contact, then 30m). Control when to initiate, not when to accept. A buddy that dials us is still looked up every 10 min (`RelayStandbyMinutes`) so relay rendezvous keeps working.
-- **Build ID**: `version.nim` takes the version from `buddydrive.nimble` and the git commit (`-dirty` if modified) at compile time; set `-d:buildCommit=<id>` where there is no git checkout. Printed at daemon start and returned by `GET /status` as `build`, with the wire protocol version.
+- **Build ID**: `version.nim` takes the version from `buddydrive.nimble` and the git commit (`-dirty` if modified) at compile time; set `-d:buildCommit=<id>` where there is no git checkout. `BuildTime` is generated in UTC. Printed at daemon start, by `buddydrive version`, and returned by `GET /status` as `build`, with the wire protocol version.
 - **GUI locale**: `[gui] locale` (BCP 47, e.g. `sv-SE`; empty = browser's) set in the web GUI Settings. The API always sends UTC ISO 8601; `app.js` formats dates, sizes, counts and relative times with `Intl` in that locale (`makeFormatters`).
 - **GUI sync requests**: `POST /sync` (all) and `POST /sync/<folder>` queue a request; the daemon's progress per buddy (`SyncRequestState`) is written to `state.db` `sync_requests` and returned by `GET /sessions` as `requests`.
 - **Always accept incoming**: sync time controls initiation only. Incoming connections from known buddies are always accepted.
@@ -214,10 +209,10 @@ The new sync model is now **largely implemented**. See `docs/PLAN.md` for the fu
 - **Content-hash-based sync**: owner sends its blake2b content hash to the storage buddy, keyed with the folder key for encrypted folders (`keyedContentHash`, `wireHash` in `transfer.nim`) so the buddy cannot match it against known files. Detects changes, moves, and deletes. Older backups with plain hashes are rekeyed in place with `msgRehash`, not re-sent.
 - **Owner-authoritative moves**: A tells B "rename X to Y". B does not infer moves from ciphertext identity.
 - **Delete propagation**: `msgFileDelete` is sent and handled.
-- **Hash verification on restore**: `verifyRestoredFile` re-scans and checks hash after write.
-- **SQLite index is cache**: both sides maintain indexes for performance, but restore only needs the folder key + buddy's filesystem.
-- **Index rows are keyed by folder id + normalized path** (`indexKey` in `transfer.nim`), so a rename keeps a folder's tombstones and a new path starts afresh (stored files are not deleted; they are restored there only in a takeover session). Rows under the old `name|path` key are taken over on first use. Writes that deletes depend on (`cacheScannedFile`, delete confirmations, `removeFile`) raise instead of failing silently.
-- **Restore flow**: recover config from relay → connect to buddy → list encrypted paths → decrypt paths → request missing files → verify hashes → rebuild index. Files the owner has no index row for are only restored in a takeover session (after `recover` or `buddydrive takeover`); in every other session they are ignored, so a buddy cannot put files into the owner's folders (`computeOwnerPlan` in `sync/session.nim`).
+- **Hash verification on restore**: `verifyRestoredFile` checks the temporary file before replacement; regular files commit only after verification.
+- **SQLite index**: the owner tracks previously held paths and pending deletes. Encrypted storage uses sidecars.
+- **Index rows are keyed by folder id + normalized path** (`indexKey` in `transfer.nim`), so a rename keeps a folder's tombstones and a new path starts afresh (stored files are restored there, not deleted). Rows under the old `name|path` key are taken over on first use. Writes that deletes depend on (`cacheScannedFile`, delete confirmations, `removeFile`) raise instead of failing silently.
+- **Restore flow**: recover config from relay → connect to buddy → list encrypted paths → decrypt paths → request missing files → verify hashes → rebuild index. Files the owner has no index row for are restored only in a takeover session (after `recover` or `buddydrive takeover`); every other session ignores them so a buddy cannot put files into the owner's folders (`computeOwnerPlan` in `sync/session.nim`).
 - **Discovery records are per buddy**: key = pairing code + publishing buddy's id; writes carry a stable owner token so a restarted buddy can replace its record (needs the matching buddydrive-relay).
 - **Discovery publishes public addresses only** (plus `announce_addr`). LAN buddies are reached via per-buddy `addresses` in config, dialed first.
 - **Pairing codes** come from libsodium's CSPRNG (`generatePairingCode` in `crypto.nim`), never `std/random`.
@@ -225,13 +220,20 @@ The new sync model is now **largely implemented**. See `docs/PLAN.md` for the fu
 - **One owning machine per stored folder**: owners send `config.machineId()` (data dir, not config.toml); the storage side records it in `<buddy root>/<folder dir>.owner` and answers another machine with `msgFolderRefused`, unless it takes over (`requestTakeover`, set by `recover` and `buddydrive takeover`, cleared per buddy after a successful session).
 - **Wire protocol version 7** (`ProtocolVersion` in `messages.nim`): older peers are rejected at the handshake.
 
+### Release Notes
+
+- Version: `buddydrive.nimble` (0.2.0), root `CHANGELOG.md`, `debian/changelog` and website copy must move together.
+- Build: `make build`, `make build-gui`, `make deb` or `make release`. `sh scripts/make-release.sh <deb>` copies explicitly passed packages into gitignored `release/` alongside the tarball and `SHA256SUMS`.
+- Branding: edit `icons/buddydrive.svg` and `icons/buddydrive-wordmark.svg`, then run `sh icons/render-icons.sh` and `python3 website/render.py`.
+- The web dashboard is in `src/web/` (embedded with `staticRead`); `website/dist/images/dashboard.png` is a capture of that real UI, not a mockup.
+
 ### Remaining Work
 
 - **Buddy-backed config fetch**: `syncConfigToBuddy()` and `fetchConfigFromBuddy()` are not implemented yet. Recovery works via relay path only.
 - **Connection reuse**: check for existing transport connections before new dial — not yet implemented.
 - **Connection upgrade**: replace relay with direct when possible — not yet implemented.
 - **Long-lived CGNAT connections**: keepalive and prompt redial — not yet implemented.
-- **`init --with-recovery`**: parsed as CLI flag but does nothing. Use `init` then `setup-recovery`.
+- **`init --with-recovery`**: unsupported and rejected; use `init` then `setup-recovery`.
 - **Large folder listings**: file list exchange uses a single framed message (30MB max). Pagination or streaming deferred.
 - **Blocking discovery HTTP**: `publishBuddy`, `findBuddy` and `unpublishBuddy` (`discovery.nim`) call curly synchronously from async code, so an unreachable API stalls the chronos loop for up to 30 s per call. They belong on a worker thread.
 
@@ -239,16 +241,8 @@ The new sync model is now **largely implemented**. See `docs/PLAN.md` for the fu
 
 Smaller leftovers from the code review of the multi-buddy-ownership branch. None of them changes the backup model's guarantees; each is a bounded cleanup.
 
-- **`sendBlob` can abort mid-stream without an ack** (`sync/storage.nim`): when a frame fails after earlier frames were already sent, it returns false without sending `msgFileAck`, so the owner waits for the 5-minute idle timeout instead of failing fast. Send `newFileAck(false)` on that path, as `receiveBlob` already does.
-- **`takeSyncRequests` can leave a `.taken` file** (`control.nim`): if the process stops between `moveFile` and `removeFile`, that file is never read again (the next request still lands in the original path). Clean stale `.taken` files up on startup, or read the requests without the rename.
-- **`addFile` still fails silently** (`sync/index.nim`): it uses `tryExec`/`discard`, unlike the other delete-critical writes (`cacheScannedFile`, `removeFile`, `confirmDelete`, `clearDeleteConfirmations`). A dropped row self-heals on the next scan, but make it raise for consistency.
 - **Legacy index adoption only matches the folder's current name** (`indexKey`/`legacyIndexKey` in `sync/transfer.nim`): a folder renamed on an older build before upgrading keeps its rows under `oldname|path` and they are never adopted, so its old tombstones are orphaned. Rare; only the new key's `name|path` form is looked for.
-- **`writeLiveStatus` has no explicit rollback** (`control.nim`): if a statement fails mid-transaction it relies on the connection closing to roll back, unlike `adoptLegacyRows` (`sync/index.nim`), which rolls back itself. Wrap it in `try/except` with `ROLLBACK` for the same guarantee.
-- **Restored symlink metadata is not verified consistently** (`sync/transfer.nim`): `applyFileMetadata` deliberately skips symlinks, but `verifyRestoredFile` still compares `expected.mode` for them; on a platform whose link permissions differ that could fail verification. Skip the mode check when `symlinkTarget` is set.
-- **An empty machine id bypasses the one-owner rule** (`sync/storage.nim`): `decideOwnership` accepts a listing whose `ownerMachine` is empty, so a peer whose id cannot be read has no ownership protection. The daemon now logs when its own id is unreadable; consider refusing instead.
 - **`saveConfig` races between the daemon and the control thread** (`config.nim`, `control.nim`, `daemon.nim`): both write `config.toml` through the same atomic temp-file + rename, so the file never tears, but a concurrent reload/save can still lose one side's update. Serialize config writes (a lock, or make the daemon the only writer).
-- **`connect` and `--daemon` are no-ops** (`cli.nim`): both are still advertised in the help text and in `init`'s output but only print "not implemented" (or are ignored). Implement them or remove them from the docs and CLI.
-- **`version.nim` claims `BuildTime` is UTC**: the comment says so, but Nim's `CompileTime` is local time. Convert it to UTC or fix the comment.
 
 ### HTTP Client (curly)
 
@@ -268,7 +262,7 @@ Smaller leftovers from the code review of the multi-buddy-ownership branch. None
 ### Config Hot-Reload
 
 - The daemon polls `config.toml` mtime in the discovery loop and reloads on change
-- `POST /config/reload` on the control API forces a reload
+- `POST /config/reload` reads the file but does not force the daemon to adopt it
 
 ## Key Dependencies
 
@@ -291,7 +285,7 @@ See `docs/PLAN.md` for full details. Key points:
 
 - BIP39 12-word mnemonic (standard generation: 128-bit entropy + SHA-256 checksum; Argon2i key derivation instead of PBKDF2)
 - Master key derived via Argon2i (moderate tier, 256 MB) then BLAKE2b; stored plaintext in config.toml
-- Config encrypted before syncing to relay/buddies
+- Config encrypted before syncing to the relay; buddy config sync is not implemented
 - Public key (Base58, derived via BLAKE2b from master key — not an asymmetric public key) used as relay API config lookup key
 - Ed25519 signing keypair derived from master key for relay API authentication (X-BD-Verify-Key, X-BD-Signature headers)
 - TiDB Cloud for relay-backed API storage
@@ -331,10 +325,10 @@ reserves the number across test processes, never a fixed port; keep state in
 `useIsolatedDataDir` or `withTestDir` paths, never in `~/.buddydrive` or a
 fixed temp name; and do not assume a sibling test has not run. The runner
 builds the `buddydrive` binary that the integration tests shell out to once,
-into `testresults/bin/`, and passes the path in `BUDDYDRIVE_TEST_CLI`.
+into `testresults/bin/`, and passes the path in `BUDDYDRIVE_TEST_CLI`. The `-d:buddyTestCli` build listens on loopback only, skips UPnP and shortens relay rendezvous. Never install it. The CLI restore drill requires Python 3.9+ on POSIX.
 
 - **Unit tests**: `tests/unit/*/*.nim` — 17 test files covering config, crypto, recovery, messages, policy, scanner, transfer crash safety, control, control_web, rawrelay, index, pairing, types, config_sync, discovery, session, addrs, storage
-- **Integration tests**: `tests/integration/*.nim` — 7 test files covering CLI flows, config sync e2e, relay fallback, relay file sync, pairing, direct file sync, daemon shutdown
+- **Integration tests**: `tests/integration/*.nim` — 8 test files covering CLI flows, local CLI disaster recovery, config sync e2e, relay fallback, relay file sync, pairing, direct file sync, daemon shutdown
 
 Integration tests are self-contained: they start their own services in-process
 and fail rather than skip. Never reintroduce a "skip on error" wrapper — it hid
@@ -362,7 +356,7 @@ Test utilities (`tests/testutils.nim`):
 
 - `make deb` builds the `.deb` package
 - Debian dir contains: control, rules, service unit, postinst, manpages
-- Systemd service runs as `buddydrive` user
+- The system unit has no `User=` override and uses `/etc/buddydrive` and `/var/lib/buddydrive`
 - Build requires: `debhelper dpkg-dev help2man`
 - `make install` supports `DESTDIR` for packaging
 

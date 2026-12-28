@@ -7,8 +7,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     if (navToggle && navMenu) {
         navToggle.addEventListener('click', function() {
-            navMenu.classList.toggle('active');
+            const open = navMenu.classList.toggle('active');
             navToggle.classList.toggle('active');
+            navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         });
         
         // Close menu when clicking a link
@@ -66,7 +67,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }, observerOptions);
     
     document.querySelectorAll('.feature-card, .step').forEach(el => {
-        el.style.opacity = '0';
         observer.observe(el);
     });
 });

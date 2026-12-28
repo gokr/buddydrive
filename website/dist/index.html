@@ -3,22 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BuddyDrive - Backup your life, with a friend</title>
-    <meta name="description" content="Peer-to-peer encrypted folder sync with relay-backed restore, a 12-word recovery phrase, and missing-file restore through normal sync.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <title>BuddyDrive - Encrypted backup with a friend</title>
+    <meta name="description" content="BuddyDrive 0.2.0 backs up encrypted folders to a trusted friend, with a verified recovery path for a replacement machine.">
+    <meta name="theme-color" content="#071a2b">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="images/buddydrive-icon.png" type="image/png">
+    <link rel="icon" href="images/favicon.png" type="image/png">
+    <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <nav class="navbar">
         <div class="container">
-            <a href="index.html" class="logo">
-                <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                <span class="logo-text">BuddyDrive</span>
+            <a href="index.html" class="logo" aria-label="BuddyDrive home">
+                <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                <span class="logo-text">Buddy<em>Drive</em></span>
             </a>
-            <button class="nav-toggle" aria-label="Toggle navigation">
+            <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
             <ul class="nav-menu">
@@ -26,188 +27,206 @@
                 <li><a href="security.html">Security</a></li>
                 <li><a href="how-it-works.html">How It Works</a></li>
                 <li><a href="docs.html">Docs</a></li>
-                <li><a href="https://github.com/gokr/buddydrive" class="nav-cta">GitHub</a></li>
+                <li><a href="about.html">About</a></li>
+                <li><a href="https://github.com/gokr/buddydrive/releases" class="nav-cta">Releases</a></li>
             </ul>
         </div>
     </nav>
 
-    <section class="hero">
-        <div class="hero-bg">
-            <div class="gradient-orb orb-1"></div>
-            <div class="gradient-orb orb-2"></div>
-            <div class="grid-pattern"></div>
-        </div>
-        <div class="container">
-            <div class="hero-content">
-                <div class="hero-badge">
-                    <span class="badge-dot"></span>
-                    Encrypted Backup &amp; Restore
+    <main id="main">
+        <section class="hero">
+            <div class="container">
+                <div class="hero-content">
+                    <div class="hero-badge"><span class="badge-dot"></span> Encrypted backup &amp; verified restore</div>
+                    <h1 class="hero-title">
+                        <span>Backup your life,</span>
+                        <span class="gradient-text">with a friend.</span>
+                    </h1>
+                    <p class="hero-subtitle">
+                        Keep an encrypted copy of your folders on a trusted friend's machine. <strong>No account, no subscription, no readable copy in someone else's cloud.</strong> A 12-word recovery phrase restores your configuration when you replace a lost machine.
+                    </p>
+                    <div class="hero-cta">
+                        <a href="docs.html" class="btn btn-primary">Start the walkthrough <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+                        <a href="how-it-works.html" class="btn btn-secondary">How it works</a>
+                    </div>
+                    <div class="hero-note">
+                        <span><b>0.2.0</b> current release</span>
+                        <span>Direct libp2p <b>Noise</b></span>
+                        <span>Linux package <b>deb</b></span>
+                    </div>
                 </div>
-                <h1 class="hero-title"><span class="gradient-text">Backup your life, with a friend</span></h1>
-                <p class="hero-subtitle">
-                    Peer-to-peer encrypted folder sync with relay-backed restore. Keep your documents, photos, and other important folders encrypted on a trusted buddy machine, then rebuild a lost machine with a 12-word recovery phrase and resync missing files.
-                </p>
-                <div class="hero-cta">
-                    <a href="docs.html" class="btn btn-primary">Get Started</a>
-                    <a href="features.html" class="btn btn-secondary">Learn More</a>
-                </div>
-            </div>
-            <div class="hero-image">
-                <img src="images/buddydrive.png" alt="BuddyDrive" width="400" height="400">
-            </div>
-        </div>
-    </section>
-
-    <section class="features">
-        <div class="container">
-            <h2 class="section-title">Why BuddyDrive?</h2>
-            <p class="section-subtitle">Offsite backup with someone you trust, plus a recovery path when a machine is lost.</p>
-
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">Offsite</div>
-                    <h3>Real Offsite Protection</h3>
-                    <p>Fire, flood, theft, and dead disks are easier to survive when a buddy has the other copy.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">12W</div>
-                    <h3>Recovery Phrase</h3>
-                    <p>Set up a 12-word recovery phrase once and restore config on a replacement machine later.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">Lock</div>
-                    <h3>Encrypted Backup</h3>
-                    <p>Filenames and file contents are encrypted before storage. Your buddy sees only opaque blobs.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">Sync</div>
-                    <h3>Restore Missing Files</h3>
-                    <p>After config recovery, normal sync can recreate files that are missing locally but still exist on your buddy.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">Rule</div>
-                    <h3>Append-Only Option</h3>
-                    <p>Protect an existing local copy from remote overwrite while still allowing missing files to be recreated.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">OSS</div>
-                    <h3>Open Source</h3>
-                    <p>No accounts, no subscription, and no black box between you and your data.</p>
+                <div class="hero-visual">
+                    <img src="images/hero-backup.svg" alt="Your encrypted folder travels from your computer to your buddy's storage" width="720" height="552">
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section class="content-page" style="max-width: 1000px; padding: 80px 24px;">
-        <div class="container">
-            <h2 class="section-title">How It Works</h2>
-            <div class="steps">
-                <div class="step">
-                    <div class="step-number">1</div>
-                    <h3>Install</h3>
-                    <p>Install BuddyDrive on both machines.</p>
-                </div>
-                <div class="step">
-                    <div class="step-number">2</div>
-                    <h3>Pair</h3>
-                    <p>Generate a pairing code and share it with your buddy.</p>
-                </div>
-                <div class="step">
-                    <div class="step-number">3</div>
-                    <h3>Protect</h3>
-                    <p>Select folders to sync and enable recovery if you want a rebuild path.</p>
-                </div>
-                <div class="step">
-                    <div class="step-number">4</div>
-                    <h3>Restore</h3>
-                    <p>Recover config with 12 words, then let sync recreate what is missing.</p>
+        <section class="features-section">
+            <div class="container">
+                <p class="eyebrow" style="text-align:center">Built for owners, not tenants</p>
+                <h2 class="section-title">Offsite, readable only by you</h2>
+                <p class="section-subtitle">Your buddy lends you disk space. They do not become a co-author of your files.</p>
+                <div class="feature-grid">
+                    <article class="feature-card">
+                        <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v5.3c0 4.7 3.1 8.2 7.5 9.7 4.4-1.5 7.5-5 7.5-9.7V6L12 3Z"/><path d="m8.7 12.1 2.2 2.2 4.3-4.5"/></svg></span>
+                        <h3>Encrypted by default</h3>
+                        <p>Filenames and contents are sealed with XSalsa20-Poly1305 before leaving your machine. Your buddy sees sizes and folder labels, not your documents.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="icon-tile amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.2-8.2M16 7l2.4 2.4M13.2 9.8l2 2"/></svg></span>
+                        <h3>Own recovery keys</h3>
+                        <p>Your 12-word phrase derives a recovery key locally. It unlocks an encrypted config snapshot, including each folder's random key. No vendor can recover it for you.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 8.5h14v4.2H5zM7.5 12.7v3.8M16.5 12.7v3.8"/><path d="M4 5.5h16v13H4z"/></svg></span>
+                        <h3>Incremental by content</h3>
+                        <p>Content hashes find changes and moves. A rename reuses the stored copy; edits move in 64 KiB chunks with LZ4 compression when it helps.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="icon-tile amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12a7 7 0 0 1 12-4.9L20 10M19 12a7 7 0 0 1-12 4.9L4 14"/><path d="M20 5v5h-5M4 19v-5h5"/></svg></span>
+                        <h3>Restore without guessing</h3>
+                        <p>After recovery, a takeover lets a fresh machine request previously unseen files. A normal sync ignores them, so a buddy cannot inject files. Each restored file is verified before it replaces the destination.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7.5h14v11H5zM8 7.5V5h8v2.5M8.5 12h7M8.5 15h4.5"/></svg></span>
+                        <h3>Control each deadline</h3>
+                        <p>Per-buddy sync windows and intervals decide when you reach out. Incoming syncs from a known buddy are always accepted. Append-only is available per folder.</p>
+                    </article>
+                    <article class="feature-card">
+                        <span class="icon-tile amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4.2 3.8 8.8v6.4L12 19.8l8.2-4.6V8.8L12 4.2Z"/><path d="M12 13.3a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8ZM12 13.3v3"/></svg></span>
+                        <h3>Direct, with a fallback</h3>
+                        <p>Peers dial each other over libp2p Noise. When that is blocked, both can meet at a TCP relay. Direct or relayed, the backup itself stays encrypted.</p>
+                    </article>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section style="background: var(--color-bg-secondary); padding: 80px 0;">
-        <div class="container">
-            <h2 class="section-title">Cloud vs BuddyDrive</h2>
-            <table class="comparison-table">
-                <thead>
-                    <tr>
-                        <th>Cloud Backup</th>
-                        <th>BuddyDrive</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>$5-20/month forever</td>
-                        <td><strong>Free, forever</strong></td>
-                    </tr>
-                    <tr>
-                        <td>Vendor-managed restore</td>
-                        <td><strong>Your own 12-word recovery phrase</strong></td>
-                    </tr>
-                    <tr>
-                        <td>Data on company servers</td>
-                        <td><strong>Encrypted data with your buddy</strong></td>
-                    </tr>
-                    <tr>
-                        <td>Account required</td>
-                        <td><strong>No account required</strong></td>
-                    </tr>
-                    <tr>
-                        <td>Trust the provider</td>
-                        <td><strong>Trust someone you know</strong></td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    <section class="cta-section">
-        <div class="container">
-            <h2>Who Is This For?</h2>
-            <p>Families, friends, and small teams that want offsite sync, a practical restore path, and fewer subscriptions.</p>
-            <div class="hero-cta">
-                <a href="docs.html" class="btn btn-primary">Get Started</a>
-                <a href="security.html" class="btn btn-secondary">Security Details</a>
+        <section class="product-section">
+            <div class="container product-grid">
+                <div class="product-copy">
+                    <p class="eyebrow">The real dashboard</p>
+                    <h2 class="section-title left">Know what synced, not just that it tried</h2>
+                    <p class="section-subtitle left">The daemon serves a local dashboard on the control port. It is the same REST API the CLI and desktop app use.</p>
+                    <ul class="check-list">
+                        <li>Live session counts and the last 30 completed sessions</li>
+                        <li>Per-folder status with a reason when a folder is skipped or refused</li>
+                        <li>Sync request progress when you press Sync</li>
+                        <li>Storage totals and next scheduled check per buddy</li>
+                        <li>Visible build version and wire protocol</li>
+                    </ul>
+                    <div class="callout"><strong>Keep port 17521 private.</strong> Its LAN path secret is convenience, not strong authentication. Never forward it from your router.</div>
+                </div>
+                <div class="window-frame">
+                    <div class="window-bar">
+                        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <div class="window-title">127.0.0.1:17521</div>
+                    </div>
+                    <img src="images/dashboard.png" alt="BuddyDrive web dashboard showing a configured folder and paired buddy" width="1280" height="711">
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
+
+        <section>
+            <div class="container">
+                <p class="eyebrow" style="text-align:center">Recovery you can practice</p>
+                <h2 class="section-title">Replace a machine without pretending it is a live deletion</h2>
+                <p class="section-subtitle">A deletion on an indexed owner propagates to the backup. A fresh machine with restored config and an empty destination pulls files back instead.</p>
+                <div class="flow-grid">
+                    <div class="flow-visual">
+                        <img src="images/recovery-flow.svg" alt="Three recovery steps: encrypted config on the API, your 12 words, and verified files from your buddy" width="1040" height="360" loading="lazy">
+                    </div>
+                    <div class="flow-copy">
+                        <h3>What recovery actually needs</h3>
+                        <p><strong>Retire the original machine first.</strong> On the replacement, run <code>buddydrive recover</code> with your 12 words, create the empty folder at the original path, and start the daemon. The new installation takes over ownership and requests what it has never indexed; only that takeover session restores unknown stored files.</p>
+                        <p>The 0.2.0 release includes a repeatable drill that backs up over <strong>direct and relayed</strong> transports, stops the owner, recovers into a fresh home, compares bytes, mode and mtime, checks the rebuilt index and proves a follow-up sync transfers nothing.</p>
+                        <a href="docs.html#one-computer-recovery-drill" class="btn btn-secondary">Run the recovery drill</a>
+                    </div>
+                </div>
+                <div class="callout" style="max-width:780px;margin:32px auto 0"><strong>Limits are part of the product.</strong> The reference relay limits a session to 64 MiB or 30 minutes, the file list must fit in 30 MiB, and configuration recovery from a buddy without the API is not implemented. Keep another independent backup.</div>
+            </div>
+        </section>
+
+        <section class="compare-section">
+            <div class="container">
+                <h2 class="section-title">Cloud backup vs. a friend's disk</h2>
+                <p class="section-subtitle">BuddyDrive is not a hosted service with a support desk. It exchanges that for ownership and simplicity.</p>
+                <div class="table-wrap">
+                    <table class="comparison-table">
+                        <thead>
+                            <tr><th></th><th>Cloud backup</th><th>BuddyDrive</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Storage</td><td>A provider's servers</td><td><strong>Hardware you and a friend already own</strong></td></tr>
+                            <tr><td>Monthly cost</td><td>$5–20+ forever</td><td><strong>No subscription or account</strong></td></tr>
+                            <tr><td>Who can read files</td><td>The provider, unless independently encrypted</td><td><strong>Only you, while encryption is enabled</strong></td></tr>
+                            <tr><td>Recovery key</td><td>Vendor-managed account recovery</td><td><strong>Your 12 words, plus the API snapshot and buddy copy</strong></td></tr>
+                            <tr><td>Offline outage</td><td>Provider availability</td><td><strong>Your buddy must be online to sync or restore</strong></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="cta-section">
+            <div class="container">
+                <div class="cta-panel">
+                    <p class="eyebrow">Try it before backing up anything important</p>
+                    <h2>Start with a test folder</h2>
+                    <p>The CLI walkthrough starts with a disposable folder and a real one-computer restore drill. No production service, live data, or router change is required for the drill.</p>
+                    <div class="hero-cta">
+                        <a href="docs.html" class="btn btn-primary">Read the walkthrough</a>
+                        <a href="security.html" class="btn btn-secondary">Security details</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
 
     <footer class="footer">
         <div class="container">
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="index.html" class="logo">
-                        <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                        <span class="logo-text">BuddyDrive</span>
+                        <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                        <span class="logo-text">Buddy<em>Drive</em></span>
                     </a>
-                    <p>Backup your life, with a friend.</p>
+                    <p>Encrypted backup with someone you trust. No accounts, no subscription, no readable copy on someone else's cloud.</p>
                 </div>
                 <div class="footer-column">
-                    <h4>Resources</h4>
+                    <h4>Project</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive">GitHub</a></li>
-                        <li><a href="docs.html">Documentation</a></li>
-                        <li><a href="features.html">Features</a></li>
-                        <li><a href="security.html">Security</a></li>
-                        <li><a href="how-it-works.html">How It Works</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive">Source code</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/releases">Releases</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/CHANGELOG.md">Changelog</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
                     </ul>
                 </div>
                 <div class="footer-column">
-                    <h4>Community</h4>
+                    <h4>Guides</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
-                        <li><a href="https://github.com/gokr/buddydrive/discussions">Discussions</a></li>
+                        <li><a href="docs.html">Getting started</a></li>
+                        <li><a href="docs.html#one-computer-recovery-drill">Recovery drill</a></li>
+                        <li><a href="features.html">Features</a></li>
+                        <li><a href="how-it-works.html">How it works</a></li>
+                        <li><a href="about.html">About</a></li>
+                    </ul>
+                </div>
+                <div class="footer-column">
+                    <h4>Reference</h4>
+                    <ul>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/MANUAL.md">Manual</a></li>
+                        <li><a href="security.html">Security notes</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/PLAN.md">Development plan</a></li>
+                        <li><a href="LICENSE.txt">MIT License</a></li>
                     </ul>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>Released under the MIT License.</p>
-                <p>100% Open Source. Your data, your rules.</p>
+                <span>BuddyDrive 0.2.0 · MIT License</span>
+                <span>Direct connections use Noise. Relay traffic carries folder-level encryption; the relay adds no transport encryption.</span>
             </div>
         </div>
     </footer>
-
     <script src="script.js"></script>
 </body>
 </html>

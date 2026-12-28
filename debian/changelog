@@ -1,3 +1,19 @@
+buddydrive (0.2.0-1) unstable; urgency=medium
+
+  * Release 0.2.0: correctness-focused backup and recovery release.
+  * Add a deterministic replacement-machine recovery drill covering direct and
+    relayed transports using real CLI processes and isolated homes.
+  * Verify restored files and symlinks in temporary files before replacement;
+    keep existing good copies when storage finalization or verification fails.
+  * Refuse invalid ownership records and unknown CLI recipients; reject
+    unsupported commands/options and report index/status write failures.
+  * Add `buddydrive version`, UTC build timestamps, embedded word lists,
+    clearer recovery wording, and refreshed documentation, website, logo and
+    desktop icons. Report requested-sync completion and failed folders in the
+    local dashboard and expose project display paths relative to the home.
+
+ -- Göran Krampe <goran.krampe@gmail.com>  Mon, 28 Dec 2026 23:30:00 +0100
+
 buddydrive (0.1.0-1) unstable; urgency=medium
 
   * Initial release

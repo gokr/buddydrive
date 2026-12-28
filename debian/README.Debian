@@ -1,57 +1,24 @@
-buddydrive for Debian
-====================
+BuddyDrive for Debian
+=====================
 
-Getting Started
----------------
+For personal use, run `buddydrive init` as your normal user on both
+machines. Exchange IDs and run `buddydrive add-buddy --generate-code --id
+BUDDY_ID` on one machine. Privately send the printed command to the other.
+Add your existing folder with `buddydrive add-folder ~/Documents --name docs
+--buddy BUDDY_ID`. Run `buddydrive setup-recovery`, keep the words private,
+and verify the upload. Start `buddydrive start` on both machines.
 
-1. Initialize your BuddyDrive instance:
+The default directory is ~/.buddydrive. After configuration changes run
+`buddydrive sync-config`. Indexed deletions normally propagate. Recover on
+a fresh installation only after retiring the old machine. See TUTORIAL.md.
 
-    buddydrive init
+The packaged system service is separate from the personal daemon:
 
-2. Add a folder to sync:
+    systemctl status buddydrive
+    journalctl -u buddydrive -f
 
-    buddydrive add-folder ~/Documents --name docs
-
-3. Pair with a buddy:
-
-    # Generate a pairing code
-    buddydrive add-buddy --generate-code
-    
-    # On your buddy's machine
-    buddydrive add-buddy --id <your-id> --code <your-code>
-
-4. Start the sync daemon:
-
-    buddydrive start
-
-Using systemd
--------------
-
-Enable the service to start on boot:
-
-    systemctl --user enable buddydrive
-    systemctl --user start buddydrive
-
-Check status:
-
-    systemctl --user status buddydrive
-
-View logs:
-
-    journalctl --user -u buddydrive -f
-
-Configuration
--------------
-
-Configuration files are stored in:
-
-    ~/.buddydrive/
-    ├── config.toml    # Main configuration
-    ├── index.db       # File index database
-    └── buddydrive.log # Log file
-
-For more information, see:
-
-    buddydrive help
-
- -- Göran Krampe <goran.krampe@gmail.com>  Wed, 09 Apr 2025
+It uses BUDDYDRIVE_CONFIG_DIR=/etc/buddydrive and
+BUDDYDRIVE_DATA_DIR=/var/lib/buddydrive. The unit protects /home and allows
+writes under /var/lib/buddydrive. Use these same environment settings for
+administration. Review service privileges and restrict the HTTP control port
+(default 17521) before use. Do not start two instances on the same ports.

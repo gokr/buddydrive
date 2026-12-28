@@ -25,6 +25,8 @@ tests/integration/*
 !tests/integration/*.nim
 nimcache/
 testresults/
+release/
+__pycache__/
 
 # IDE
 .vscode/

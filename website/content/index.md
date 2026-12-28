@@ -5,79 +5,41 @@ tagline: Backup your life, with a friend
 
 ## Hero Section
 
-**Title:** BuddyDrive
-**Subtitle:** Backup your life, with a friend.
-**Description:** Peer-to-peer encrypted folder sync with relay-backed restore. Keep your documents, photos, and other important folders encrypted on a trusted buddy machine, then rebuild a lost machine with a 12-word recovery phrase and resync missing files.
+**Title:** Backup your life, with a friend
+**Eyebrow:** Encrypted backup. No vendor in the middle.
+**Description:** Back up folders encrypted on a friend's machine. Your 12-word phrase restores your configuration; your buddy supplies the files when a machine is lost. Built for direct connections, with an encrypted relay fallback.
 
-**CTA Primary:** Get Started
-**CTA Secondary:** Learn More
+**CTA Primary:** Install and try the walkthrough
+**CTA Secondary:** See how it works
 
 ## Why BuddyDrive?
 
-Your NAS can burn. Your external drive can fail. Ransomware can encrypt everything. And cloud backups cost money every month, storing your data on servers you do not control.
+Your NAS can burn. Your external drive can fail. Ransomware can encrypt everything. Cloud backups cost money every month and keep your data on servers you do not control.
 
-**BuddyDrive is different.**
+BuddyDrive makes a trusted friend your offsite backup, without giving them readable copies of your files.
 
-Pair with a friend, family member, or trusted colleague. Keep an offsite copy on their machine. Use a recovery phrase to get your config back when a machine dies. Let sync restore what is missing.
-
-### Real Offsite Protection
-
-- **Fire, flood, theft** - your backup is safe at your buddy's house
-- **Restore after loss** - a 12-word recovery phrase rebuilds your config on a new machine
-- **Zero monthly fees** - use hardware you already own
-- **No accounts** - no cloud dashboard, no subscription, no vendor lock-in
+- **Encrypted by default** — filenames and file contents are sealed before they leave your machine.
+- **One recovery phrase** — unlock an encrypted configuration snapshot on the API, then restore files from your buddy.
+- **No accounts or subscriptions** — use hardware you already own and keep control of your keys.
+- **Practical restore testing** — a repeatable CLI drill backs up, retires the owner, recovers on a fresh machine and verifies the result.
 
 ## How It Works
 
-1. **Install BuddyDrive** on both machines
-2. **Pair devices** using a simple code
-3. **Select folders** to sync and optionally enable recovery
-4. **Restore when needed** - recover config with 12 words, then let sync recreate missing files
+1. **Install BuddyDrive** on both machines from source or the release package.
+2. **Pair once** by exchanging IDs and one generated pairing command.
+3. **Protect a folder** and save your 12 recovery words offline.
+4. **Restore when needed** after retiring the old machine: recover the config, let the takeover claim ownership and verify each restored file.
 
-## The Problem With Cloud Backups
+## What's in 0.2.0
 
-| Cloud Backup | BuddyDrive |
-|-------------|------------|
-| $5-20/month forever | Free, forever |
-| Data stored on company servers | Data stored with your buddy |
-| Trust the provider | Trust someone you know |
-| Account required | No account required |
-| Recover through vendor | Recover with your own 12 words |
+- Per-folder random encryption keys and deterministic encrypted paths for move detection.
+- Incremental 64 KiB chunk transfers with LZ4 compression and keyed content hashes.
+- Direct libp2p with Noise, or relay fallback when a direct path is unavailable.
+- Web dashboard and a GTK4 desktop client on Linux.
+- Append-only backup mode, per-buddy schedules and explicit ownership takeover.
 
-## Features
-
-### Direct Transport Encryption
-
-Direct libp2p peer connections use Noise transport encryption. Folder contents are encrypted with XSalsa20-Poly1305 before being stored on your buddy's machine — they see only opaque encrypted blobs under hashed names, not your filenames or file data. Relay-backed config backups are encrypted with your recovery master key before upload.
-
-### Recovery Phrase
-
-Set up a 12-word recovery phrase once. BuddyDrive derives a master key from it, syncs an encrypted copy of your config to the relay, and lets you restore config on a replacement machine.
-
-### Automatic Backup
-
-Changed files are backed up in the background, in a session that runs when the two daemons connect. File moves are detected via content hashing (no re-upload for renames). If a file is missing locally but still exists on your buddy, the next successful session restores it with hash verification — and a file missing on one side is only treated as a delete when that side's index shows it held the path before.
-
-Each buddy's folders are stored in a storage folder of their own, one directory per folder id, so two folders both named `docs` never collide. You own your folders: moves, deletes and restores are your decision, not your buddy's.
-
-### Append-Only Protection
-
-Mark a folder append-only when you want incoming sync to add missing files without overwriting the local copy that is already there.
-
-### Open Source
-
-100% open source. Audit the code. Contribute improvements. No hidden backdoors. No telemetry.
-
-## Who Is This For?
-
-- **Families** - offsite backup with people you already trust
-- **Friends** - mutual backup without cloud costs
-- **Small teams** - simple shared folder sync and restore
-- **Privacy-conscious users** - local control over recovery secrets
-- **Budget-conscious users** - free alternative to another subscription
+The honest limits: the TCP relay does not add transport encryption, a successful session does not prove every folder was backed up, and recovery from a buddy without the API is not implemented yet. Read the [security notes](security.html) and the [development plan](https://github.com/gokr/buddydrive/blob/master/docs/PLAN.md).
 
 ## Get Started
 
-BuddyDrive builds from source on Linux and macOS. Install it on two machines, pair them with one shared code, set up recovery, and start backing up.
-
-[Download Now](/docs) or read the [full feature list](/features).
+Follow the [CLI walkthrough](docs.html), try the [one-computer recovery drill](docs.html#one-computer-recovery-drill), or browse the [features](features.html).

@@ -4,21 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Security - BuddyDrive</title>
-    <meta name="description" content="What BuddyDrive protects today: encrypted backup, transport encryption, recovery security, and the current threat model.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <meta name="description" content="What BuddyDrive protects today: encrypted backup, transport security, recovery secrets and the current threat model.">
+    <meta name="theme-color" content="#071a2b">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="images/buddydrive-icon.png" type="image/png">
+    <link rel="icon" href="images/favicon.png" type="image/png">
+    <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <nav class="navbar">
         <div class="container">
-            <a href="index.html" class="logo">
-                <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                <span class="logo-text">BuddyDrive</span>
+            <a href="index.html" class="logo" aria-label="BuddyDrive home">
+                <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                <span class="logo-text">Buddy<em>Drive</em></span>
             </a>
-            <button class="nav-toggle" aria-label="Toggle navigation">
+            <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
             <ul class="nav-menu">
@@ -26,177 +27,77 @@
                 <li><a href="security.html">Security</a></li>
                 <li><a href="how-it-works.html">How It Works</a></li>
                 <li><a href="docs.html">Docs</a></li>
-                <li><a href="https://github.com/gokr/buddydrive" class="nav-cta">GitHub</a></li>
+                <li><a href="about.html">About</a></li>
+                <li><a href="https://github.com/gokr/buddydrive/releases" class="nav-cta">Releases</a></li>
             </ul>
         </div>
     </nav>
-
     <header class="page-header">
         <div class="container">
+            <p class="eyebrow">BuddyDrive 0.2.0</p>
             <h1>Security</h1>
             <p>What is protected today, and what still depends on trusting your buddy.</p>
         </div>
     </header>
-
-    <main class="content-page">
-        <h2>What Exists Today</h2>
-        <p>BuddyDrive currently has these security layers:</p>
-        <table class="comparison-table">
-            <thead>
-                <tr>
-                    <th>Component</th>
-                    <th>Algorithm</th>
-                    <th>Purpose</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr><td>Direct peer transport</td><td>libp2p Noise</td><td>Encrypt direct libp2p connections</td></tr>
-                <tr><td>Folder content encryption</td><td>libsodium <code>crypto_secretbox</code> (XSalsa20-Poly1305)</td><td>Encrypt filenames and file contents stored on buddy's machine</td></tr>
-                <tr><td>Path encryption</td><td>Deterministic nonce from folderKey + path</td><td>Same path always encrypts to same ciphertext (enables move detection)</td></tr>
-                <tr><td>Chunk encryption</td><td>Random nonce per 64KB chunk</td><td>Prevents nonce reuse across file versions</td></tr>
-                <tr><td>Recovery config backup</td><td>libsodium <code>crypto_secretbox</code></td><td>Encrypt config synced to relay</td></tr>
-                <tr><td>Pairing code</td><td>Shared secret</td><td>Match buddies, derive discovery keys, HMAC-authenticate relay records, and relay fallback sessions</td></tr>
-                <tr><td>Recovery mnemonic</td><td>Standard BIP39 (128-bit entropy + SHA-256 checksum)</td><td>Re-derive recovery metadata on a new machine; checksum catches transcription errors</td></tr>
-                <tr><td>Mnemonic-to-seed</td><td>Argon2i (moderate tier, 256 MB memory)</td><td>Key derivation from mnemonic (stronger than BIP39's PBKDF2)</td></tr>
-                <tr><td>Master key</td><td>BLAKE2b-256 of seed</td><td>Deterministic 32-byte key from 64-byte Argon2i output</td></tr>
-                <tr><td>Public key (lookup)</td><td>BLAKE2b-256 of master key + Base58</td><td>Relay API lookup key (not an asymmetric public key)</td></tr>
-                <tr><td>Relay API signing</td><td>Ed25519 (derived from master key)</td><td>Authenticate relay API mutations</td></tr>
-                <tr><td>Content hashing</td><td>BLAKE2b-256 (streaming, 64KB chunks)</td><td>File change detection, move detection, restore verification</td></tr>
-            </tbody>
-        </table>
-
-        <h2>Recovery Phrase And Master Key</h2>
-        <ol>
-            <li>BuddyDrive generates 128 bits of random entropy</li>
-            <li>A SHA-256 checksum (4 bits) is appended, and the 132 bits are encoded as a 12-word mnemonic using the BIP39 English wordlist &mdash; this follows the standard BIP39 specification</li>
-            <li>The mnemonic is fed through Argon2i (moderate tier, 256 MB memory) to produce a 64-byte seed</li>
-            <li>The seed is hashed with BLAKE2b to produce the 32-byte master key</li>
-            <li>Recovery metadata is stored in <code>config.toml</code></li>
-            <li>The serialized config is encrypted with the master key before syncing it to the relay</li>
-        </ol>
-        <p>When you later run <code>buddydrive recover</code>, BuddyDrive uses the same 12 words to derive the same recovery material, fetches the encrypted config from the relay, decrypts it locally, and writes the restored config.</p>
-        <p>The checksum in the mnemonic catches most single-word transcription errors &mdash; if you write down one word incorrectly, validation fails rather than silently producing the wrong key.</p>
-        <p><strong>Key derivation divergence:</strong> BuddyDrive uses Argon2i for mnemonic-to-seed instead of BIP39's standard PBKDF2-HMAC-SHA512. Argon2i is more resistant to GPU and ASIC attacks. The consequence is that other BIP39 tools cannot derive the same master key from a BuddyDrive mnemonic.</p>
-
-        <h2>Control API Access</h2>
-        <p>The control API binds to all interfaces (default port 17521):</p>
-        <ul>
-            <li><strong>Localhost</strong> (<code>127.0.0.1</code>, <code>::1</code>): No authentication required</li>
-            <li><strong>LAN</strong>: Requests must use a secret path prefix <code>/w/&lt;secret&gt;/</code> derived from your buddy UUID (first 8 hex characters). Requests without the correct secret receive 403 Forbidden.</li>
-        </ul>
-        <p>The secret provides basic protection but is low-entropy (32 bits). Only access the web GUI on trusted networks or over localhost.</p>
-
-        <h2>Pairing And Direct Connections</h2>
-        <ul>
-            <li>You share the pairing code out-of-band with someone you trust</li>
-            <li>Both sides store it for that buddy relationship</li>
-            <li>Relay fallback uses it to match the two peers</li>
-            <li>Direct libp2p connections use Noise transport encryption once connected</li>
-        </ul>
-
-        <h2>Current Scope And Limits</h2>
-        <ul>
-            <li>Direct libp2p transport is encrypted by Noise</li>
-            <li>Folder contents (filenames and file data) are encrypted with XSalsa20-Poly1305 before being stored on the buddy's machine when <code>encrypted = true</code> (the default)</li>
-            <li>Recovery config blobs synced to the relay are encrypted with the recovery master key</li>
-            <li>Restore works by recovering config first and then letting normal sync recreate missing files</li>
-            <li>Restored files are hash-verified after write</li>
-            <li>Append-only protects existing local files from remote overwrite</li>
-        </ul>
-        <p>When <code>encrypted = false</code> (sharing mode), files are stored plaintext on the buddy's machine. Pair only with buddies you trust for unencrypted folders.</p>
-
-        <h2>What Your Buddy Can See Today</h2>
-        <p>When folder encryption is enabled (default):</p>
-        <p>Your buddy <strong>cannot</strong> see:</p>
-        <ul>
-            <li>Your original filenames (encrypted with deterministic path encryption)</li>
-            <li>Your file contents (encrypted with random nonces per chunk)</li>
-            <li>Whether you have a particular file: the content hashes it keeps are keyed with the folder key, so they cannot be matched against files your buddy already knows</li>
-            <li>The encrypted recovery config stored in the relay without your recovery phrase</li>
-            <li>Your other buddies' configuration unless you share it with them</li>
-        </ul>
-        <p>Your buddy <strong>can</strong> see:</p>
-        <ul>
-            <li>How many files you back up, and each file's size, modification time and permission bits</li>
-            <li>When a file's content changes (its keyed hash changes)</li>
-            <li>The total storage use and sync timing</li>
-        </ul>
-        <p>When folder encryption is disabled (<code>encrypted = false</code>):</p>
-        <ul>
-            <li>Your buddy can see folder and file names, and read file contents</li>
-        </ul>
-
-        <h2>Threat Model</h2>
-
-        <h3>What We Protect Against</h3>
-        <p><strong>Network interception on direct libp2p connections:</strong> Noise protects direct peer transport.</p>
-        <p><strong>Buddy reading your files:</strong> folder encryption (XSalsa20-Poly1305) makes filenames and content opaque to the storage buddy.</p>
-        <p><strong>Relay compromise for config backup:</strong> the relay stores an encrypted config blob; without the recovery phrase-derived master key it should not be readable.</p>
-        <p><strong>Lost machine:</strong> recovery lets you rebuild config on a replacement device and then resync missing files.</p>
-
-        <h3>What We Do Not Protect Against</h3>
-        <p><strong>Untrusted buddies with unencrypted folders:</strong> if you pair with someone you do not trust and use <code>encrypted = false</code>, they can read your synced files.</p>
-        <p><strong>Your machine compromised:</strong> malware on your machine can read files before or during sync.</p>
-        <p><strong>Denial of service:</strong> an attacker can still prevent peers from connecting.</p>
-
-        <h2>Secure Pairing Guidelines</h2>
-        <ol>
-            <li>Share codes verbally or in person when possible</li>
-            <li>Verify identity through a second channel</li>
-            <li>Use unique codes for each buddy relationship</li>
-            <li>Check buddy IDs on both machines</li>
-        </ol>
-
-        <h2>Security Checklist</h2>
-        <ul class="checklist">
-            <li>Pair only with trusted buddies</li>
-            <li>Verify buddy ID after pairing</li>
-            <li>Write down the 12-word recovery phrase and store it offline</li>
-            <li>Keep your system updated</li>
-            <li>Use strong local passwords</li>
-            <li>Consider full-disk encryption on your machine</li>
-            <li>Regularly check sync activity</li>
-        </ul>
-
-        <h2>Bottom Line</h2>
-        <p>BuddyDrive protects direct libp2p transport with Noise, encrypts relay-backed recovery config with your master key, and encrypts folder filenames and contents with XSalsa20-Poly1305 before storing them on your buddy's machine. Your buddy sees only opaque encrypted blobs. Set <code>encrypted = false</code> only for active collaboration with buddies you trust.</p>
+    <main class="content-page" id="main">
+<h2 id="what-the-buddy-stores">What the buddy stores</h2>
+<p>By default, BuddyDrive uses libsodium secretbox (XSalsa20-Poly1305) with a random key per folder. File paths are encrypted deterministically within the folder so moves can be detected. Each content chunk uses a fresh random nonce. A keyed content hash lets the buddy compare data without seeing a plain file hash.</p>
+<p>The storage peer can still see the folder label, approximate file count and activity, file sizes, permissions and modification times. It can withhold or destroy its copy. Keep another independent backup and test restores.</p>
+<h2 id="connections-and-pairing">Connections and pairing</h2>
+<p>Exchange IDs and a single pairing code privately. A code is used for discovery and as the relay token. It is not proof of the remote person’s identity. Direct libp2p connections use Noise and Yamux. The TCP relay sees the matching token and forwards raw streams: <strong>do not disable folder encryption for private data</strong>. With <code>--no-encrypt</code>, files are readable on the buddy and exposed on the relay path.</p>
+<h2 id="recovery-secrets">Recovery secrets</h2>
+<p>The 12-word phrase uses the BIP39 word list and checksum. BuddyDrive uses Argon2i and BLAKE2b for its own recovery key derivation, not standard wallet seed derivation. Encrypted configuration uploads use Ed25519-signed API mutations. The words unlock the saved config; they do not recreate random folder keys without it. Run <code>buddydrive sync-config</code> after configuration changes.</p>
+<p>Protect <code>~/.buddydrive/config.toml</code> like the original data. It contains keys and pairing codes. <code>export-recovery</code> prints the secret master key, <strong>not</strong> the words. Do not share logs or terminal captures containing secrets.</p>
+<h2 id="keep-the-control-port-private">Keep the control port private</h2>
+<p>The normal daemon listens on all IPv4 interfaces on port 17521. Local requests need no password. Remote requests use a path derived from the first eight hex characters of the buddy ID. This is plain HTTP and the prefix is not strong authentication. The API can expose recovery keys and change settings. Restrict it with a firewall; never forward this port on your router.</p>
+<h2 id="what-backup-cannot-undo">What backup cannot undo</h2>
+<p>Indexed deletions normally propagate. Append-only mode retains existing copies but is not version history. A buddy cannot inject files into a normal sync: stored paths with no local index record are restored only during a takeover after <code>recover</code> or <code>buddydrive takeover</code>. Neither encryption nor a recovery phrase prevents a compromised owner from changing files. A successful session is not proof that every folder was backed up. Check folder status and practice the <a href="docs.html#one-computer-recovery-drill">recovery drill</a>.</p>
     </main>
-
     <footer class="footer">
         <div class="container">
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="index.html" class="logo">
-                        <img src="images/buddydrive-icon.png" alt="BuddyDrive" class="logo-img">
-                        <span class="logo-text">BuddyDrive</span>
+                        <img src="images/logo.svg" alt="" class="logo-mark" width="40" height="40">
+                        <span class="logo-text">Buddy<em>Drive</em></span>
                     </a>
-                    <p>Backup your life, with a friend.</p>
+                    <p>Encrypted backup with someone you trust. No accounts, no subscription, no readable copy on someone else's cloud.</p>
                 </div>
                 <div class="footer-column">
-                    <h4>Resources</h4>
+                    <h4>Project</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive">GitHub</a></li>
-                        <li><a href="docs.html">Documentation</a></li>
-                        <li><a href="features.html">Features</a></li>
-                        <li><a href="security.html">Security</a></li>
-                        <li><a href="how-it-works.html">How It Works</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive">Source code</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/releases">Releases</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/CHANGELOG.md">Changelog</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
                     </ul>
                 </div>
                 <div class="footer-column">
-                    <h4>Community</h4>
+                    <h4>Guides</h4>
                     <ul>
-                        <li><a href="https://github.com/gokr/buddydrive/issues">Issues</a></li>
-                        <li><a href="https://github.com/gokr/buddydrive/discussions">Discussions</a></li>
+                        <li><a href="docs.html">Getting started</a></li>
+                        <li><a href="docs.html#one-computer-recovery-drill">Recovery drill</a></li>
+                        <li><a href="features.html">Features</a></li>
+                        <li><a href="how-it-works.html">How it works</a></li>
+                        <li><a href="about.html">About</a></li>
+                    </ul>
+                </div>
+                <div class="footer-column">
+                    <h4>Reference</h4>
+                    <ul>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/MANUAL.md">Manual</a></li>
+                        <li><a href="security.html">Security notes</a></li>
+                        <li><a href="https://github.com/gokr/buddydrive/blob/master/docs/PLAN.md">Development plan</a></li>
+                        <li><a href="LICENSE.txt">MIT License</a></li>
                     </ul>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>Released under the MIT License.</p>
-                <p>100% Open Source. Your data, your rules.</p>
+                <span>BuddyDrive 0.2.0 · MIT License</span>
+                <span>Direct connections use Noise. Relay traffic carries folder-level encryption; the relay adds no transport encryption.</span>
             </div>
         </div>
     </footer>
-
     <script src="script.js"></script>
 </body>
 </html>
