@@ -19,6 +19,7 @@ var
   store: Table[string, string]
   versions: Table[string, int64]
   running: bool
+  relayPort: int
   serverThread: Thread[int]
 
 storeLock.initLock()
@@ -101,6 +102,10 @@ proc handleRequest(client: Socket) =
       0
   if contentLength > 0:
     body = client.recv(contentLength, timeout = 5000)
+
+  if path == "/relays/test" and relayPort > 0:
+    respond(client, "200 OK", "{\"relays\":[\"/ip4/127.0.0.1/tcp/" & $relayPort & "\"]}")
+    return
 
   if path.startsWith("/discovery/"):
     # Discovery records, guarded like the real API: a stored token must match
@@ -221,11 +226,12 @@ proc serve(port: int) {.thread.} =
 
   server.close()
 
-proc startKvStub*(port: int): KvStub =
+proc startKvStub*(port: int, tcpRelayPort = 0): KvStub =
   ## Starts the stub and waits until it accepts connections.
   withLock storeLock:
     store.clear()
     versions.clear()
+  relayPort = tcpRelayPort
   running = true
   createThread(serverThread, serve, port)
 

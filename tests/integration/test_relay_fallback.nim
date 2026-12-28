@@ -9,6 +9,8 @@ import ../testutils
 useIsolatedDataDir("relay_fallback")
 shortenSessionTimeouts()
 
+var relay: TestRelay
+
 proc makeConfig(
     selfId: string,
     selfName: string,
@@ -17,8 +19,8 @@ proc makeConfig(
     pairingCode: string,
 ): AppConfig =
   result = newAppConfig(newBuddyId(selfId, selfName))
-  result.relayRegion = "local"
-  result.apiBaseUrl = ""
+  result.relayRegion = "test"
+  result.apiBaseUrl = relay.apiUrl()
   var buddy: BuddyInfo
   buddy.id = newBuddyId(otherId, otherName)
   buddy.pairingCode = pairingCode
@@ -42,8 +44,6 @@ proc connectAndPair(config: AppConfig): Future[string] {.async.} =
   remoteName
 
 suite "Relay fallback pairing":
-  var relay: TestRelay
-
   setup:
     relay = startTestRelay()
 

@@ -14,6 +14,8 @@ import ../support/sync_fixtures
 useIsolatedDataDir("relay_file_sync")
 shortenSessionTimeouts()
 
+var relay: TestRelay
+
 proc relayConfig(
     selfId: string,
     otherId: string,
@@ -21,8 +23,8 @@ proc relayConfig(
     folders: seq[FolderConfig],
 ): AppConfig =
   result = peerConfig(selfId, otherId, storagePath, folders, pairingCode = "swift-eagle")
-  result.relayRegion = "local"
-  result.apiBaseUrl = ""
+  result.relayRegion = "test"
+  result.apiBaseUrl = relay.apiUrl()
 
 proc connectAndSync(config: AppConfig, takeover = false): Future[void] {.async.} =
   let cache = initRelayListCache()
@@ -54,8 +56,6 @@ proc blobContents(root: string): seq[string] =
     result.add(readFile(root / path))
 
 suite "Relay file sync":
-  var relay: TestRelay
-
   setup:
     relay = startTestRelay()
 

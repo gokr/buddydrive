@@ -339,8 +339,8 @@ Integration tests are self-contained: they start their own services in-process
 and fail rather than skip. Never reintroduce a "skip on error" wrapper — it hid
 a data-loss bug in the sync delta for months.
 
-- `tests/support/test_relay.nim` — TCP relay stand-in; region `local` resolves
-  to it. The production relay lives in the buddydrive-relay repository.
+- `tests/support/test_relay.nim` — TCP relay stand-in on a free port, advertised
+  by the stub at `/relays/test`. The production relay lives in the buddydrive-relay repository.
 - `tests/support/kv_stub.nim` — KV API stand-in (PUT/GET/DELETE `/kv/<key>`),
   including real Ed25519 signature verification. Runs on its own thread because
   curly blocks the caller.

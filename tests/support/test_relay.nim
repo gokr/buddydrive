@@ -10,16 +10,16 @@
 
 import std/tables
 import chronos
+import integration_harness, kv_stub
 
 const
-  TestRelayPort* = 41722
   MaxTokenLen = 64
 
 type
   TestRelay* = ref object
     server: StreamServer
     waiting: Table[string, StreamTransport]
-    port*: int
+    api: KvStub
 
 proc readTokenLine(transp: StreamTransport): Future[string] {.async.} =
   var line = ""
@@ -68,9 +68,11 @@ proc handleClient(relay: TestRelay, transp: StreamTransport) {.async.} =
   relay.waiting[token] = transp
   discard await transp.write("WAIT\n")
 
-proc startTestRelay*(port: int = TestRelayPort): TestRelay =
-  ## Starts a relay on 127.0.0.1:port. Region "local" resolves here.
-  let relay = TestRelay(waiting: initTable[string, StreamTransport](), port: port)
+proc apiUrl*(relay: TestRelay): string = relay.api.url()
+
+proc startTestRelay*(): TestRelay =
+  let port = freePort()
+  let relay = TestRelay(waiting: initTable[string, StreamTransport]())
 
   proc onConnection(server: StreamServer, transp: StreamTransport) {.async: (raises: []).} =
     try:
@@ -82,6 +84,7 @@ proc startTestRelay*(port: int = TestRelayPort): TestRelay =
         discard
 
   relay.server = createStreamServer(initTAddress("127.0.0.1", port), onConnection, {ReuseAddr})
+  relay.api = startKvStub(freePort(), port)
   relay.server.start()
   relay
 
@@ -90,5 +93,6 @@ proc stop*(relay: TestRelay) {.async.} =
     if not transp.closed():
       await transp.closeWait()
   relay.waiting.clear()
+  relay.api.stop()
   relay.server.stop()
   await relay.server.closeWait()
