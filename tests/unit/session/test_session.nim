@@ -6,6 +6,8 @@ import ../../../src/buddydrive/types
 import ../../../src/buddydrive/p2p/messages
 import ../../../src/buddydrive/p2p/protocol
 import ../../../src/buddydrive/sync/session
+from ../../../src/buddydrive/sync/storage import decideOwnership
+from ../../../src/buddydrive/sync/scanner import setFlushAndCloseShouldFail
 import ../../../src/buddydrive/sync/index
 import ../../../src/buddydrive/sync/transfer
 import ../../../src/buddydrive/crypto
@@ -468,6 +470,43 @@ suite "Session sync":
         check sealedTargets().len == 1
         check sealedTargets() != before
 
+  test "a failed blob commit keeps the previous good copy and retries":
+    withTestDir("session_blob_commit_failure"):
+      let folderA = testDir / "a"
+      createDir(folderA)
+      createDir(testDir / "b")
+      writeFile(folderA / "file.txt", "good version\n")
+      let source = syncFolder("folder-a", folderA)
+      let cfgB = peerConfig(BuddyTwo, BuddyOne, testDir / "b-stores", @[syncFolder("folder-b", testDir / "b")])
+      syncBoth(peerConfig(BuddyOne, BuddyTwo, testDir / "a-stores", @[source]), cfgB)
+
+      let storedAtB = testDir / "b-stores" / "folder-a"
+      let blobBefore = readBlobs(storedAtB)
+      let metaBefore = storedHashes(storedAtB)
+      writeFile(folderA / "file.txt", "new version\n")
+      let ownerCfg = peerConfig(BuddyOne, BuddyTwo, testDir / "a-stores", @[source])
+      let failedReport = SessionReport()
+      setFlushAndCloseShouldFail(true)
+      try:
+        check not (waitFor runBridgeSync(ownerCfg, cfgB, failedReport)).leftOk
+      finally:
+        setFlushAndCloseShouldFail(false)
+      check failedReport.folders.len == 1
+      check failedReport.folders[0].outcome == foFailed
+      check failedReport.folders[0].reason.len > 0
+      check readBlobs(storedAtB) == blobBefore
+      check storedHashes(storedAtB) == metaBefore
+
+      let blocked = storedAtB / (storedFiles(storedAtB, ".meta")[0] & TempSuffix)
+      createDir(blocked)
+      check not (waitFor runBridgeSync(ownerCfg, cfgB)).leftOk
+      check readBlobs(storedAtB) == blobBefore
+      check storedHashes(storedAtB) == metaBefore
+      removeDir(blocked)
+      syncBoth(ownerCfg, cfgB)
+      check readBlobs(storedAtB) != blobBefore
+      check storedHashes(storedAtB) != metaBefore
+
   test "a damaged blob is reported, not trusted with a huge allocation":
     withTestDir("session_damaged_blob"):
       let folderA = testDir / "a"
@@ -494,7 +533,8 @@ suite "Session sync":
       createDir(restored)
       var replacement = source
       replacement.path = restored
-      syncBoth(peerConfig(BuddyOne, BuddyTwo, testDir / "a-stores", @[replacement]), cfgB, takeover = true)
+      let recovered = peerConfig(BuddyOne, BuddyTwo, testDir / "a-stores", @[replacement])
+      check not (waitFor runBridgeSync(recovered, cfgB, takeover = true)).leftOk
 
       # One of the two comes back; the damaged one does not, and nothing else breaks.
       var back = 0
@@ -674,6 +714,19 @@ suite "Session sync":
     result.new = peerConfig(BuddyOne, BuddyTwo, testDir / "a-stores", @[moved])
     result.buddy = peerConfig(BuddyTwo, BuddyOne, testDir / "b-stores", @[syncFolder("folder-b", testDir / "b")])
 
+  test "missing machine ID or unreadable ownership never grants access":
+    withTestDir("ownership_required"):
+      let m = twoMachines(testDir)
+      let missing = newFileList("docs", @[], "folder-a", takeover = true)
+      check not decideOwnership(m.buddy, BuddyOne, missing).accepted
+      let valid = newFileList("docs", @[], "folder-a", ownerMachine = "old")
+      check decideOwnership(m.buddy, BuddyOne, valid).accepted
+      check not decideOwnership(m.buddy, BuddyOne, missing).accepted
+      let owner = testDir / "b-stores" / "folder-a.owner"
+      writeFile(owner, "broken")
+      check not decideOwnership(m.buddy, BuddyOne, valid).accepted
+      check readFile(owner) == "broken"
+
   test "a second machine with the same identity is refused":
     withTestDir("session_second_owner"):
       let m = twoMachines(testDir)
@@ -730,7 +783,7 @@ suite "Session sync":
         # Scripted owner with an unencrypted folder that tries to escape.
         let evil = FileEntry(path: "../../escaped.txt", encryptedPath: "../../escaped.txt",
           size: 4, mtime: 1, hash: "00", mode: 0o644)
-        await protocol.sendMessage(right, newFileList("shared", @[evil], "../evil", encrypted = false))
+        await protocol.sendMessage(right, newFileList("shared", @[evil], "../evil", encrypted = false, ownerMachine = "test"))
         await protocol.sendMessage(right, newSyncDone())
         discard await protocol.receiveMessage(right)
         # Owner round: nothing to change, then serve whatever is asked for.
@@ -767,7 +820,7 @@ suite "Session sync":
         await right.close()
       let protocol = newSyncProtocol()
       let syncFut = syncBuddyFolders(cfg, BuddyOne, left, protocol)
-      await protocol.sendMessage(right, newFileList("shared", entries, folderId, encrypted = false))
+      await protocol.sendMessage(right, newFileList("shared", entries, folderId, encrypted = false, ownerMachine = "test"))
       await protocol.sendMessage(right, newSyncDone())
       discard await protocol.receiveMessage(right)
       await protocol.sendMessage(right, newListPathsRequest(folderId))
@@ -839,7 +892,7 @@ suite "Stalled buddy":
         let protocol = newSyncProtocol()
         let syncFut = syncBuddyFolders(cfg, BuddyTwo, left, protocol)
         # The buddy offers a folder for us to store, then never asks anything.
-        await protocol.sendMessage(right, newFileList("docs", @[], "folder-x", encrypted = true))
+        await protocol.sendMessage(right, newFileList("docs", @[], "folder-x", encrypted = true, ownerMachine = "test"))
         await protocol.sendMessage(right, newSyncDone())
         discard await protocol.receiveMessage(right)
         return await syncFut.wait(chronos.seconds(20))

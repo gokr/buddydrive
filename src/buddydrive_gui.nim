@@ -1428,9 +1428,6 @@ proc createMainWindow(app: GtkApplication): GtkWindow =
   let logsBtn = gtkButtonNewWithLabel("View Logs...")
   gtkBoxAppend(settingsCard.content, logsBtn)
 
-  let connectBtn = gtkButtonNewWithLabel("Manual Connect...")
-  gtkBoxAppend(settingsCard.content, connectBtn)
-  
   gtkBoxAppend(mainBox, settingsCard.box)
   
   let recoveryCard = createSectionCard("Recovery")
@@ -1513,11 +1510,6 @@ proc createMainWindow(app: GtkApplication): GtkWindow =
 
   discard gSignalConnect(cast[GObject](logsBtn), "clicked", cast[GCallback](onLogsClick), nil)
 
-  proc onConnectClick(btn: GtkButton, userData: pointer) {.cdecl.} =
-    showMessageDialog("Manual Connect", "Manual direct connect is not implemented yet, matching the current CLI behavior.")
-
-  discard gSignalConnect(cast[GObject](connectBtn), "clicked", cast[GCallback](onConnectClick), nil)
-  
   proc onSetupRecoveryClick(btn: GtkButton, userData: pointer) {.cdecl.} =
     showSetupRecoveryDialog()
   
@@ -1549,22 +1541,7 @@ proc onActivate(app: GtkApplication, userData: pointer) {.cdecl.} =
   discard gTimeoutAdd(5000, refreshUI, nil)
   discard refreshUI(nil)
 
-proc installIcon() =
-  let iconDir = getHomeDir() / ".local/share/icons/hicolor"
-  let sizes = ["48x48", "256x256"]
-  
-  let iconPath = currentSourcePath().parentDir().parentDir() / "icons" / "buddydrive.png"
-  
-  if fileExists(iconPath):
-    for size in sizes:
-      let destDir = iconDir / size / "apps"
-      createDir(destDir)
-      let dest = destDir / "buddydrive.png"
-      if not fileExists(dest):
-        copyFile(iconPath, dest)
-
 proc main() =
-  installIcon()
   gtkWindowSetDefaultIconName("buddydrive")
   
   app = gtkApplicationNew(AppId, GAPPLICATIONFLAGSNONE)

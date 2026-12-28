@@ -169,7 +169,7 @@ proc verifyRestoredFile(transfer: FileTransfer, path: string, expected: FileInfo
     return false
   if expected.symlinkTarget.len > 0 and actual.symlinkTarget != expected.symlinkTarget:
     return false
-  if expected.mode != 0 and actual.mode != expected.mode:
+  if expected.symlinkTarget.len == 0 and expected.mode != 0 and actual.mode != expected.mode:
     return false
   true
 
@@ -524,8 +524,12 @@ proc receiveFileData*(transfer: FileTransfer, conn: Connection, fileInfo: FileIn
   if success:
     try:
       flushAndClose(tmpPath)
-      moveFile(tmpPath, fullPath)
-      applyFileMetadata(fullPath, fileInfo)
+      applyFileMetadata(tmpPath, fileInfo)
+      if transfer.verifyRestoredFile(tmpPath, fileInfo):
+        moveFile(tmpPath, fullPath)
+        transfer.index.addFile(transfer.scanner.scanFile(fullPath), synced = true)
+      else:
+        success = false
     except:
       success = false
 
@@ -534,16 +538,6 @@ proc receiveFileData*(transfer: FileTransfer, conn: Connection, fileInfo: FileIn
       removeFile(tmpPath)
     except:
       discard
-
-  if success and (fileExists(fullPath) or symlinkExists(fullPath)):
-    if transfer.verifyRestoredFile(fullPath, fileInfo):
-      transfer.index.addFile(transfer.scanner.scanFile(fullPath), synced = true)
-    else:
-      success = false
-      try:
-        removeFile(fullPath)
-      except:
-        discard
 
   if not senderAborted:
     try:
@@ -563,17 +557,20 @@ proc restoreSymlink*(transfer: FileTransfer, fileInfo: FileInfo): bool =
   if fullPathOpt.isNone:
     return false
   let fullPath = fullPathOpt.get()
-  if not createSymlinkFile(fullPath, fileInfo):
+  let tmpPath = fullPath & TempSuffix
+  if not createSymlinkFile(tmpPath, fileInfo):
     return false
-  if symlinkExists(fullPath):
-    if transfer.verifyRestoredFile(fullPath, fileInfo):
-      transfer.index.addFile(transfer.scanner.scanFile(fullPath), synced = true)
-      return true
-    try:
-      removeFile(fullPath)
-    except:
-      discard
-  false
+  try:
+    if not transfer.verifyRestoredFile(tmpPath, fileInfo):
+      return false
+    moveFile(tmpPath, fullPath)
+    transfer.index.addFile(transfer.scanner.scanFile(fullPath), synced = true)
+    return true
+  except CatchableError:
+    return false
+  finally:
+    if symlinkExists(tmpPath):
+      removeFile(tmpPath)
 
 proc syncFile*(transfer: FileTransfer, conn: Connection, fileInfo: FileInfo, requestPath = ""): Future[bool] {.async.} =
   ## Fetches one file from the buddy into this folder. requestPath is what the

@@ -99,7 +99,7 @@ proc newestSourceTime(root: string): float =
   result = 0.0
   for path in walkDirRec(root / "src", yieldFilter = {pcFile}):
     result = max(result, getLastModificationTime(path).toUnixFloat())
-  for name in ["config.nims", "buddydrive.nimble", "nimble.paths"]:
+  for name in ["tests/testrunner.nim", "config.nims", "buddydrive.nimble", "nimble.paths"]:
     let path = root / name
     if fileExists(path):
       result = max(result, getLastModificationTime(path).toUnixFloat())
@@ -112,7 +112,7 @@ proc ensureCliBinary(root: string, cf: Config) =
   if not needed:
     needed = newestSourceTime(root) > getLastModificationTime(binary).toUnixFloat()
   if needed:
-    var parts = @["nim", "c", "--hints:off",
+    var parts = @["nim", "c", "--hints:off", "-d:buddyTestCli",
                   "--parallelBuild:" & $cf.jobs, "--nimCache:" & quoteSh(cache),
                   "-o:" & quoteSh(binary), "src/buddydrive.nim"]
     if not cf.verbose:

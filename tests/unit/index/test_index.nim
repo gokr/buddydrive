@@ -22,6 +22,20 @@ suite "FileIndex construction":
       check idx.db != nil
 
 suite "FileIndex add/get/remove":
+  test "a failed index insert is reported and can be retried":
+    withTestDir("idxretry"):
+      putEnv("BUDDYDRIVE_DATA_DIR", testDir)
+      defer: delEnv("BUDDYDRIVE_DATA_DIR")
+      let idx = newIndex("docs")
+      defer: idx.close()
+      let info = types.FileInfo(path: "saved")
+      idx.db.exec(sql"PRAGMA query_only=ON")
+      expect DbError:
+        idx.addFile(info)
+      idx.db.exec(sql"PRAGMA query_only=OFF")
+      idx.addFile(info)
+      check idx.getFile(info.path).isSome
+
   test "addFile and getFile round-trip":
     withTestDir("idxaddget"):
       putEnv("BUDDYDRIVE_CONFIG_DIR", testDir)

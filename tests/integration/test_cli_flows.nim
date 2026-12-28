@@ -23,6 +23,14 @@ template withCliEnv(testDir: string, body: untyped): untyped =
   body
 
 suite "CLI flows":
+  test "version prints the version and wire protocol":
+    withTestDir("cliversion"):
+      let cli = ensureCliBinary()
+      let result = execCmdEx(quoteShell(cli) & " version", env = cliEnv(testDir), workingDir = repoRoot())
+      check result.exitCode == 0
+      check result.output.contains("BuddyDrive ")
+      check result.output.contains("wire protocol ")
+
   test "init creates config":
     withTestDir("cliinit"):
       let cli = ensureCliBinary()
@@ -110,6 +118,25 @@ suite "CLI flows":
         check cfg.buddies[0].pairingCode == "CCCC-DDDD"
         check cfg.buddies[0].storagePath == testDir / "keep"
 
+  test "an unknown --buddy cannot accidentally share a folder with everyone":
+    withTestDir("cliunknown"):
+      let cli = quoteShell(ensureCliBinary())
+      discard execCmdEx(cli & " init", env = cliEnv(testDir))
+      for arg in ["unknown", "", "''", "--no-encrypt"]:
+        let added = execCmdEx(cli & " add-folder " & quoteShell(testDir) & " --name docs --buddy " & arg, env = cliEnv(testDir))
+        check added.exitCode != 0
+      withCliEnv(testDir):
+        check buddyconfig.loadConfig().folders.len == 0
+
+  test "unsupported old commands are rejected instead of silently doing nothing":
+    withTestDir("cliunsupported"):
+      let cli = quoteShell(ensureCliBinary())
+      discard execCmdEx(cli & " init", env = cliEnv(testDir))
+      for args in ["connect /ip4/127.0.0.1/tcp/9", "start --daemon", "init --with-recovery", "--unknown"]:
+        let result = execCmdEx(cli & " " & args, env = cliEnv(testDir))
+        check result.exitCode != 0
+
+
   test "add-folder and config set append-only persist":
     withTestDir("clifoldercfg"):
       let cli = ensureCliBinary()
@@ -141,7 +168,7 @@ suite "CLI flows":
       let cli = ensureCliBinary()
       discard execCmdEx(quoteShell(cli) & " init", env = cliEnv(testDir), workingDir = repoRoot())
       let result = execCmdEx(quoteShell(cli) & " sync-config", env = cliEnv(testDir), workingDir = repoRoot())
-      check result.exitCode == 0
+      check result.exitCode == 1
       check result.output.contains("Recovery not enabled")
 
   test "recover rejects invalid mnemonic":
@@ -153,7 +180,7 @@ suite "CLI flows":
         workingDir = repoRoot(),
         input = "not a valid mnemonic\n"
       )
-      check result.exitCode == 0
+      check result.exitCode == 1
       check result.output.contains("Invalid recovery phrase")
 
   test "export-recovery reports recovery not enabled":

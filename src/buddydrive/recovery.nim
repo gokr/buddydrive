@@ -1,4 +1,4 @@
-import std/[os, strutils, sequtils]
+import std/[strutils, sequtils]
 import libsodium/sodium
 import libsodium/sodium_sizes
 import ./types
@@ -51,13 +51,7 @@ proc hexToBinary*(hex: string): string =
       raise newException(ValueError, "Invalid hex string")
     result[i] = char(b)
 
-proc loadBip39Wordlist(): seq[string] =
-  let wordlistPath = currentSourcePath().parentDir().parentDir().parentDir() / "wordlists" / "bip39_english.txt"
-  if not fileExists(wordlistPath):
-    raise newException(IOError, "BIP39 wordlist not found: " & wordlistPath)
-  result = readFile(wordlistPath).strip().splitLines()
-
-let BIP39_WORDS = loadBip39Wordlist()
+const BIP39_WORDS = staticRead("../../wordlists/bip39_english.txt").strip().splitLines()
 
 proc getWordForIndex*(index: int): string =
   if index < 0 or index >= BIP39_WORDS.len:

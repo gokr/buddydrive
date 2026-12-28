@@ -92,8 +92,8 @@ proc decideOwnership*(config: AppConfig, ownerId: string, listing: ProtocolMessa
   ## folder owns it; another is refused unless it explicitly takes over, after
   ## which the previous one is refused instead.
   let machine = listing.ownerMachine
-  if machine.len == 0:
-    return OwnershipDecision(accepted: true)
+  if machine.strip.len == 0:
+    return OwnershipDecision(accepted: false, note: "missing owner machine ID")
 
   let path = config.ownerRecordPath(ownerId, listing.folderId)
   var recorded = ""
@@ -104,7 +104,9 @@ proc decideOwnership*(config: AppConfig, ownerId: string, listing: ProtocolMessa
       recorded = node{"machine"}.getStr("")
       since = node{"since"}.getStr("")
     except CatchableError:
-      discard
+      return OwnershipDecision(accepted: false, note: "unreadable folder ownership record")
+    if recorded.strip.len == 0:
+      return OwnershipDecision(accepted: false, note: "invalid folder ownership record")
 
   if recorded == machine:
     return OwnershipDecision(accepted: true)
@@ -151,6 +153,13 @@ proc newStorageFolder*(
 proc close*(storage: StorageFolder) =
   if storage.plain != nil:
     storage.plain.close()
+
+proc isUnsafePath*(storage: StorageFolder, path: string): bool =
+  ## Only a plain folder touches paths from an owner as names; encrypted
+  ## storage addresses every file by a digest and cannot escape its root.
+  if storage.plain == nil:
+    return false
+  safeJoin(storage.root, path).isNone
 
 proc blobBase(storage: StorageFolder, encryptedPath: string): string =
   let name = digestHex(encryptedPath)
@@ -300,6 +309,30 @@ proc writeFrame(f: File, msg: ProtocolMessage): bool =
   except CatchableError:
     false
 
+proc commitStoredFile(storage: StorageFolder, tmpPath, blobPath: string, info: FileInfo): bool =
+  let meta = storage.metaPath(info.encryptedPath)
+  let backup = blobPath & ".bak"
+  var replacing = fileExists(blobPath)
+  if fileExists(backup) or symlinkExists(backup):
+    if replacing:
+      removeFile(backup)
+    else:
+      moveFile(backup, blobPath)
+      replacing = true
+  if replacing:
+    createHardlink(blobPath, backup)
+  try:
+    moveFile(tmpPath, blobPath)
+  except CatchableError:
+    if replacing: removeFile(backup)
+    raise
+  if not writeMeta(meta, info):
+    if replacing: moveFile(backup, blobPath)
+    else: removeFile(blobPath)
+    return false
+  if replacing: removeFile(backup)
+  true
+
 proc receiveBlob(storage: StorageFolder, conn: Connection, info: FileInfo): Future[bool] {.async.} =
   ## Stores the owner's sealed chunks as they arrive, without opening them.
   let blobPath = storage.blobPath(info.encryptedPath)
@@ -353,9 +386,8 @@ proc receiveBlob(storage: StorageFolder, conn: Connection, info: FileInfo): Futu
   if success:
     try:
       flushAndClose(tmpPath)
-      moveFile(tmpPath, blobPath)
-      success = writeMeta(storage.metaPath(info.encryptedPath), info)
-    except:
+      success = commitStoredFile(storage, tmpPath, blobPath, info)
+    except CatchableError:
       success = false
 
   if not success:
@@ -466,11 +498,10 @@ proc storeFromOwner*(storage: StorageFolder, conn: Connection, info: FileInfo): 
     return await storage.plain.syncFile(conn, plainInfo)
 
   if info.symlinkTarget.len > 0:
-    try:
-      removeFile(storage.blobPath(info.encryptedPath))
-    except CatchableError:
-      discard
-    return writeMeta(storage.metaPath(info.encryptedPath), info)
+    if not writeMeta(storage.metaPath(info.encryptedPath), info):
+      return false
+    removeFile(storage.blobPath(info.encryptedPath))
+    return true
 
   try:
     await storage.protocol.sendMessage(conn, newFileRequest(info.encryptedPath))

@@ -24,8 +24,6 @@ when isMainModule:
     handleRemoveBuddy(cmd)
   of cmdListBuddies:
     handleListBuddies()
-  of cmdConnect:
-    handleConnect(cmd)
   of cmdStart:
     handleStart(cmd)
   of cmdStop:
@@ -44,6 +42,8 @@ when isMainModule:
     handleExportRecovery()
   of cmdTakeover:
     handleTakeover()
+  of cmdVersion:
+    handleVersion()
   of cmdHelp, cmdNone:
     printHelp()
   

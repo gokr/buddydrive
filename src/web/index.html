@@ -4,12 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BuddyDrive</title>
+  <meta name="description" content="Local BuddyDrive backup and sync dashboard">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <div class="header-left">
-      <h1>BuddyDrive</h1>
+      <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
+        <defs>
+          <linearGradient id="bd-amber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE0A6"/><stop offset="1" stop-color="#F19A54"/></linearGradient>
+          <linearGradient id="bd-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7AF7E3"/><stop offset="1" stop-color="#0A9E94"/></linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="116" fill="#0B2D3C"/>
+        <path d="M126 180Q126 142 164 142H235L270 177H354Q391 177 391 214V342Q391 380 352 380H164Q126 380 126 342Z" fill="url(#bd-amber)"/>
+        <path d="M171 224Q171 184 211 184H279L308 213H379Q420 213 420 254V381Q420 421 380 421H211Q171 421 171 381Z" fill="url(#bd-teal)" stroke="#072632" stroke-width="12"/>
+        <rect x="261" y="229" width="112" height="142" rx="30" fill="#F0FFFC"/>
+        <circle cx="317" cy="289" r="22" fill="#0A3440"/>
+        <path d="M305 304H329L340 353Q341 359 334 359H300Q293 359 294 353Z" fill="#0A3440"/>
+      </svg>
+      <div class="brand-copy">
+        <h1>BuddyDrive</h1>
+        <span>Encrypted backup with a friend</span>
+      </div>
       <span id="status-badge" class="badge badge-stopped">Stopped</span>
     </div>
     <div class="header-right">

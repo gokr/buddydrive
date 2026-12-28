@@ -125,7 +125,7 @@ proc addFile*(index: FileIndex, info: types.FileInfo, synced: bool = false) =
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   """
   let lastSync = if synced: getTime().toUnix() else: 0
-  discard index.db.tryExec(sql(query), index.folderName, info.path, info.encryptedPath, info.size, info.mtime, hashStr, info.mode, info.symlinkTarget, if synced: 1 else: 0, lastSync)
+  index.db.exec(sql(query), index.folderName, info.path, info.encryptedPath, info.size, info.mtime, hashStr, info.mode, info.symlinkTarget, if synced: 1 else: 0, lastSync)
 
 proc cacheScannedFile*(index: FileIndex, info: types.FileInfo) =
   ## Raises when the row cannot be written. It is the only record that we

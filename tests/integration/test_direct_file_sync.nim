@@ -191,3 +191,4 @@ suite "Daemon sessions":
         waitFor sleepAsync(chronos.milliseconds(50))
       check stored == 1
       check a.getFolderStatus()[0].status == "synced"
+      check a.syncRequests[BuddyOne].state == "completed"

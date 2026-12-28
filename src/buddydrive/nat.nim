@@ -1,3 +1,4 @@
+from std/net import isIpAddress
 import std/options
 import std/strutils
 import results
@@ -37,6 +38,8 @@ proc attemptUpnpPortMapping*(port: int): Option[string] =
   let externalIp = ipRes.get()
   let internalHost = client.lanAddr
   
+  if not isIpAddress(externalIp) or ":" in externalIp or externalIp == "0.0.0.0":
+    return none(string)
   if isCgnatAddress(externalIp):
     echo "UPnP detected CGNAT address ", externalIp, " — not publicly routable. Consider relay fallback or a VPN."
     return none(string)

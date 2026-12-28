@@ -1,6 +1,7 @@
 import std/times
 
 const DefaultP2PPort* = 41721
+const ListenHost* = when defined(buddyTestCli): "127.0.0.1" else: "0.0.0.0"
 
 type
   RecoveryConfig* = object
@@ -88,7 +89,7 @@ type
     requestedAt*: Time
     updatedAt*: Time
     state*: string
-      ## "looking up", "dialing", "connected", "already syncing", "not found" or "unreachable"
+      ## "looking up", "dialing", "connected", "completed", "failed", "already syncing", "not found" or "unreachable"
     detail*: string
 
   SessionRecord* = object

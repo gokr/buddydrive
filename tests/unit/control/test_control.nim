@@ -3,6 +3,7 @@ import db_connector/db_sqlite
 import ../../../src/buddydrive/config as buddyconfig
 import ../../../src/buddydrive/control
 import ../../../src/buddydrive/types
+import ../../../src/buddydrive/version
 import ../../testutils
 
 proc responseJson(response: string): JsonNode =
@@ -380,6 +381,20 @@ suite "Folder endpoints":
       check takeSyncRequests() == @["My photos"]
       check takeSyncRequests().len == 0
 
+  test "a restart recovers claimed sync requests before newer ones":
+    withTestDir("restart_requests"):
+      initTestConfig(testDir)
+      defer:
+        delEnv("BUDDYDRIVE_CONFIG_DIR")
+        delEnv("BUDDYDRIVE_DATA_DIR")
+      writeFile(getSyncRequestPath() & ".taken", "docs\nphotos\n")
+      requestFolderSync("photos")
+      requestFolderSync("music")
+      check takeSyncRequests() == @["docs", "photos", "music"]
+      check takeSyncRequests().len == 0
+      writeFile(getSyncRequestPath() & ".taken", "docs\n")
+      check takeSyncRequests() == @["docs"]
+
   test "POST /sync asks for every folder and names the buddies it reaches":
     withTestDir("control_sync_all"):
       initTestConfig(testDir)
@@ -447,9 +462,10 @@ suite "Folder endpoints":
         delEnv("BUDDYDRIVE_CONFIG_DIR")
         delEnv("BUDDYDRIVE_DATA_DIR")
       let build = responseJson(handleRequest("GET /status HTTP/1.1\r\n\r\n"))["build"]
-      check build["version"].getStr() == "0.1.0"
+      check build["version"].getStr() == BuddyDriveVersion
       check build["commit"].getStr().len >= 7
       check build["builtAt"].getStr().endsWith("Z")
+      check build["builtAt"].getStr().len == 20
       check build["protocolVersion"].getInt() > 0
 
   test "folder problems and the last sync reach GET /folders":

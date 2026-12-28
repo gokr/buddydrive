@@ -68,7 +68,7 @@ proc start*(node: BuddyNode): Future[void] {.async.} =
 
   var listenAddrs: seq[MultiAddress] = @[]
   try:
-    listenAddrs.add(MultiAddress.init("/ip4/0.0.0.0/tcp/" & $node.listenPort).tryGet())
+    listenAddrs.add(MultiAddress.init("/ip4/" & ListenHost & "/tcp/" & $node.listenPort).tryGet())
   except:
     discard
 

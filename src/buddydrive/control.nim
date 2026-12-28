@@ -141,14 +141,16 @@ proc takeSyncRequests*(): seq[string] =
   let path = getSyncRequestPath()
   let taken = path & ".taken"
   try:
-    if not fileExists(path):
-      return @[]
-    moveFile(path, taken)
-    for line in readFile(taken).splitLines():
-      let name = line.strip()
-      if name.len > 0 and name notin result:
-        result.add(name)
-    removeFile(taken)
+    for pending in [taken, path]:
+      if not fileExists(pending):
+        continue
+      if pending == path:
+        moveFile(path, taken)
+      for line in readFile(taken).splitLines():
+        let name = line.strip()
+        if name.len > 0 and name notin result:
+          result.add(name)
+      removeFile(taken)
   except CatchableError:
     discard
 
@@ -189,6 +191,9 @@ proc writeLiveStatus*(buddyStatuses: seq[BuddyStatus], folderStatuses: seq[SyncS
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       """, f.folder, f.totalBytes, f.syncedBytes, f.fileCount, f.syncedFiles, f.status, f.detail, formatStatusTime(f.lastSync))
     db.exec(sql"COMMIT")
+  except DbError:
+    discard db.tryExec(sql"ROLLBACK")
+    raise
   finally:
     db.close()
 
@@ -521,14 +526,19 @@ proc storageJson(): JsonNode =
   if not config.configExists():
     return %*{"storage": []}
   let cfg = config.loadConfig()
+  let home = getHomeDir()
   var entries: seq[JsonNode] = @[]
   for buddy in cfg.buddies:
     let root = cfg.buddyStorageRoot(buddy.id.uuid)
+    let shownRoot =
+      if home.len > 1 and root.startsWith(home): "~/" & root[home.len .. ^1]
+      else: root
     let usage = cachedStorageUsage(root)
     entries.add(%*{
       "buddyId": buddy.id.uuid,
       "buddyName": buddy.id.name,
       "path": root,
+      "displayPath": shownRoot,
       "files": usage.files,
       "bytes": usage.bytes,
     })
@@ -557,12 +567,17 @@ proc foldersJson(): JsonNode =
   if not config.configExists():
     return %*{"folders": []}
   let cfg = config.loadConfig()
+  let home = getHomeDir()
   var folders: seq[JsonNode] = @[]
   for folder in cfg.folders:
+    let shownPath =
+      if home.len > 1 and folder.path.startsWith(home): "~/" & folder.path[home.len .. ^1]
+      else: folder.path
     var folderJson = %*{
       "id": folder.id,
       "name": folder.name,
       "path": folder.path,
+      "displayPath": shownPath,
       "encrypted": folder.encrypted,
       "appendOnly": folder.appendOnly,
       "buddies": folder.buddies,
@@ -1105,7 +1120,7 @@ proc handleRequest*(raw: string): string =
 proc controlServerMain(port: int) {.thread.} =
   let socket = newSocket(buffered = false)
   socket.setSockOpt(OptReuseAddr, true)
-  socket.bindAddr(Port(port), "0.0.0.0")
+  socket.bindAddr(Port(port), ListenHost)
   socket.listen()
   echo "Control server started on port ", port
   while true:

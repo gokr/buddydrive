@@ -398,6 +398,21 @@ suite "Buddy management":
       check cfg.folders[0].buddies.len == 1
       check "uuid-x" notin cfg.folders[0].buddies
 
+  test "removing the sole recipient never turns restricted folders into all-buddy folders":
+    withTestDir("restricted"):
+      putEnv("BUDDYDRIVE_CONFIG_DIR", testDir)
+      defer: delEnv("BUDDYDRIVE_CONFIG_DIR")
+      var cfg = newAppConfig(newBuddyId("owner", "owner"))
+      cfg.addBuddy(BuddyInfo(id: newBuddyId("first", "one"), addedAt: getTime()))
+      var folder = newSyncFolder("private", testDir)
+      folder.buddies = @["first"]
+      cfg.addFolder(folder)
+      check cfg.removeBuddy("first")
+      cfg.addBuddy(BuddyInfo(id: newBuddyId("second", "two"), addedAt: getTime()))
+      let saved = buddyconfig.loadConfig().folders[0]
+      check not saved.folderAppliesToBuddy("second")
+      check saved.folderAppliesToBuddy("first")
+
   test "removeBuddy returns false for missing uuid":
     withTestDir("removebuddymiss"):
       putEnv("BUDDYDRIVE_CONFIG_DIR", testDir)

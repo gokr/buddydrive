@@ -23,6 +23,11 @@ proc gitCommit(): string {.compileTime.} =
 const
   BuddyDriveVersion* = nimbleVersion()
   BuildCommit* = (if buildCommit.len > 0: buildCommit else: gitCommit())
-  BuildTime* = CompileDate & "T" & CompileTime & "Z"
-    ## UTC, as Nim's CompileDate and CompileTime are.
+  BuildTime* = when defined(posix):
+      block:
+        let (utc, code) = gorgeEx("date -u +%Y-%m-%dT%H:%M:%SZ")
+        if code == 0 and utc.strip.len > 0: utc.strip()
+        else: CompileDate & "T" & CompileTime & "Z"
+    else:
+      CompileDate & "T" & CompileTime & "Z"
   BuildId* = BuddyDriveVersion & " (" & BuildCommit & ", built " & BuildTime & ")"

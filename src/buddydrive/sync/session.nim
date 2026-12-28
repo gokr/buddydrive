@@ -62,6 +62,7 @@ type
     foSynced
     foSkipped
     foRefused
+    foFailed
 
   FolderReport* = object
     folderName*: string
@@ -225,6 +226,7 @@ proc computeOwnerPlan(transfer: FileTransfer, localFiles: seq[FileInfo], stored:
 proc ownerServePhase(folder: OwnedFolder, conn: Connection): Future[bool] {.async.} =
   ## Hands the storage buddy the files it asks for, by their encrypted path.
   let transfer = folder.transfer
+  var sentAll = true
   var pathsByWireName = initTable[string, string]()
   for info in folder.files:
     pathsByWireName[info.encryptedPath] = info.path
@@ -238,9 +240,10 @@ proc ownerServePhase(folder: OwnedFolder, conn: Connection): Future[bool] {.asyn
     let msg = msgOpt.get()
     case msg.kind
     of msgSyncDone:
-      return true
+      return sentAll
     of msgFileRequest:
       if msg.requestPath notin pathsByWireName:
+        logSession("refused a request for a path not in " & folderName & " from the buddy")
         try:
           await transfer.protocol.sendMessage(conn, newFileAck(false))
         except CatchableError:
@@ -248,6 +251,7 @@ proc ownerServePhase(folder: OwnedFolder, conn: Connection): Future[bool] {.asyn
       else:
         let path = pathsByWireName[msg.requestPath]
         if not await transfer.sendFileData(conn, path, msg.requestOffset, msg.requestLength):
+          sentAll = false
           logSession("could not send " & folderName & "/" & path & " to the buddy")
     else:
       return sessionFailed("unexpected " & $msg.kind & " while the buddy fetched " & folderName)
@@ -304,19 +308,28 @@ proc ownerSyncFolder(folder: OwnedFolder, buddyId: string, conn: Connection, rep
     except CatchableError:
       return false
 
+  var failureReason = ""
   for held in plan.restores:
     let target = safeJoin(transfer.scanner.rootPath, held.path)
     if target.isNone or fileExists(target.get()) or symlinkExists(target.get()):
       continue
     if not await transfer.syncFile(conn, held, held.encryptedPath):
+      failureReason = "Could not restore " & folderName & "/" & held.path & " from the buddy."
       logSession("could not restore " & folderName & "/" & held.path & " from the buddy")
 
   try:
     await transfer.protocol.sendMessage(conn, newSyncDone())
   except CatchableError:
+    report.note(folderName, foFailed, "Could not finish sending " & folderName & " to the buddy.")
     return false
 
   if not await ownerServePhase(folder, conn):
+    if failureReason.len == 0:
+      failureReason = "Could not send all requested files of " & folderName & " to the buddy."
+    report.note(folderName, foFailed, failureReason)
+    return false
+  if failureReason.len > 0:
+    report.note(folderName, foFailed, failureReason)
     return false
 
   # This buddy has now been told about every deletion. A tombstone goes once
@@ -331,6 +344,7 @@ proc ownerSyncFolder(folder: OwnedFolder, buddyId: string, conn: Connection, rep
 proc storageOwnerPhase(storage: StorageFolder, conn: Connection): Future[bool] {.async.} =
   ## Carries out the owner's instructions and answers its restore requests.
   let folderName = storage.folderName
+  var folderOk = true
   while true:
     let msgOpt = await storage.protocol.receiveMessage(conn)
     if msgOpt.isNone():
@@ -339,7 +353,7 @@ proc storageOwnerPhase(storage: StorageFolder, conn: Connection): Future[bool] {
     let msg = msgOpt.get()
     case msg.kind
     of msgSyncDone:
-      return true
+      return folderOk
     of msgListPathsRequest:
       if msg.listFolderId != storage.folderId:
         return sessionFailed("the buddy asked about folder " & msg.listFolderId & " while syncing " & folderName)
@@ -351,18 +365,28 @@ proc storageOwnerPhase(storage: StorageFolder, conn: Connection): Future[bool] {
       except CatchableError as e:
         return sessionFailed("could not list what we store of " & folderName & ": " & e.msg)
     of msgMoveFile:
-      if not storage.applyMove(msg.oldPath, msg.newPath):
+      if storage.isUnsafePath(msg.oldPath) or storage.isUnsafePath(msg.newPath):
+        logSession("refused an unsafe rename in the buddy's " & folderName)
+      elif not storage.applyMove(msg.oldPath, msg.newPath):
+        folderOk = false
         logSession("could not rename a stored file of the buddy's " & folderName &
           "; it will be fetched again under its new name")
     of msgRehash:
-      if not storage.applyRehash(msg.rehashPath, msg.rehashHash):
+      if storage.isUnsafePath(msg.rehashPath):
+        logSession("refused an unsafe rehash in the buddy's " & folderName)
+      elif not storage.applyRehash(msg.rehashPath, msg.rehashHash):
+        folderOk = false
         logSession("could not update a stored hash of the buddy's " & folderName &
           "; the file will be fetched again")
     of msgFileDelete:
-      if not storage.applyDelete(msg.deletedPath):
+      if storage.isUnsafePath(msg.deletedPath):
+        logSession("refused an unsafe delete in the buddy's " & folderName)
+      elif not storage.applyDelete(msg.deletedPath):
+        folderOk = false
         logSession("could not delete a stored file of the buddy's " & folderName)
     of msgFileRequest:
       if not await storage.serveRestore(conn, msg.requestPath, msg.requestOffset, msg.requestLength):
+        folderOk = false
         logSession("could not send a stored file of " & folderName & " back to the buddy")
     else:
       return sessionFailed("unexpected " & $msg.kind & " while the buddy updated its " & folderName)
@@ -371,19 +395,28 @@ proc storageFetchPhase(storage: StorageFolder, conn: Connection, ownerFiles: seq
   let work = storage.filesToFetch(ownerFiles)
   var failures = 0
   for info in work.fetch:
+    if storage.isUnsafePath(info.encryptedPath):
+      logSession("refused to store an unsafe path in the buddy's " & storage.folderName)
+      continue
     if not await storage.storeFromOwner(conn, info):
       inc failures
   if failures > 0:
     logSession("could not store " & $failures & " of " & $work.fetch.len & " files of the buddy's " & storage.folderName)
+  var metaFailures = 0
   for info in work.metadata:
+    if storage.isUnsafePath(info.encryptedPath):
+      logSession("refused unsafe metadata in the buddy's " & storage.folderName)
+      continue
     if not storage.updateMetadata(info):
-      logSession("could not update the stored mode or time of a file of the buddy's " & storage.folderName)
+      inc metaFailures
+  if metaFailures > 0:
+    logSession("could not update the stored mode or time of " & $metaFailures & " files of the buddy's " & storage.folderName)
 
   try:
     await storage.protocol.sendMessage(conn, newSyncDone())
-    true
   except CatchableError as e:
-    sessionFailed("connection lost after storing the buddy's " & storage.folderName & ": " & e.msg)
+    return sessionFailed("connection lost after storing the buddy's " & storage.folderName & ": " & e.msg)
+  failures == 0 and metaFailures == 0
 
 proc runOwnerRound(owned: seq[OwnedFolder], buddyId: string, conn: Connection, report: SessionReport): Future[bool] {.async.} =
   for folder in owned:

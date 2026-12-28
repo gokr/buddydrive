@@ -189,7 +189,7 @@ const renderFolders = (folders) => {
     item.innerHTML = `
       <div class="list-item-info">
         <div class="list-item-name">${escHtml(folder.name)}</div>
-        <div class="list-item-detail">${escHtml(folder.path)}</div>
+        <div class="list-item-detail">${escHtml(folder.displayPath || folder.path)}</div>
         <div class="list-item-detail">${escHtml(sharingText(folder))}</div>
         <div class="list-item-detail folder-status folder-status-${escAttr(syncStatus)}">${escHtml(folderStatusLine(status))}</div>
         ${problem && status.detail ? `<div class="list-item-detail folder-problem">${escHtml(status.detail)}</div>` : ""}
@@ -247,7 +247,7 @@ const renderBuddies = (buddies, storage = []) => {
     const latency = buddy.latencyMs >= 0 ? `${buddy.latencyMs}ms` : "";
     const stored = storageById[buddy.id];
     const storedText = stored
-      ? `Storing ${formatCount(stored.files)} files (${formatBytes(stored.bytes)}) in ${stored.path}`
+      ? `Storing ${formatCount(stored.files)} files (${formatBytes(stored.bytes)}) in ${stored.displayPath || stored.path}`
       : "";
 
     const item = document.createElement("div");
@@ -401,7 +401,9 @@ let latestRequests = [];
 const REQUEST_TEXT = {
   "looking up": "looking up the buddy's address...",
   "dialing": "connecting...",
-  "connected": "connected, syncing",
+  "connected": "connected, syncing...",
+  "completed": "finished",
+  "failed": "did not finish",
   "already syncing": "a sync with this buddy is already running",
   "not found": "could not find the buddy",
   "unreachable": "could not connect",
@@ -410,7 +412,9 @@ const REQUEST_TEXT = {
 const REQUEST_CLASS = {
   "looking up": "request-pending",
   "dialing": "request-pending",
-  "connected": "activity-outcome-ok",
+  "connected": "request-pending",
+  "completed": "activity-outcome-ok",
+  "failed": "request-failed",
   "already syncing": "request-busy",
   "not found": "request-failed",
   "unreachable": "request-failed",
@@ -448,6 +452,7 @@ const renderRequests = (requests) => {
   for (const r of requests) {
     const age = now - new Date(r.updatedAt).getTime();
     if (age > REQUEST_SHOWN_FOR || (r.state === "connected" && age > 60 * 1000)) continue;
+    if (r.state === "completed" && age > 2 * 60 * 1000) continue;
     lines.push(activityLine(REQUEST_CLASS[r.state] || "",
       `Sync requested with <strong>${escHtml(r.buddyName || buddyLabel(r.buddyId))}</strong> at ${escHtml(formatTime(r.requestedAt))} · ${escHtml(REQUEST_TEXT[r.state] || r.state)}`));
     if (r.detail) lines.push(activityLine("activity-detail", escHtml(r.detail)));
@@ -507,7 +512,7 @@ const renderStatus = (data) => {
     badgeText = "Sync paused";
     badgeClass = "badge-paused";
   } else {
-    badgeText = "Syncing";
+    badgeText = "Running";
     badgeClass = "badge-running";
   }
   dom.statusBadge.textContent = badgeText;

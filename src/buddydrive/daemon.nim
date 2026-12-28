@@ -72,7 +72,7 @@ const
   MaxSessionRecords = 30
   DirectDialAttemptCount = 2
   DirectDialAttemptTimeoutSeconds = 30
-  RelayJoinDelaySeconds = 60
+  RelayJoinDelaySeconds = when defined(buddyTestCli): 1 else: 60
   RelayFallbackTimeoutSeconds = 60
   DirectDialAttemptTimeout = chronos.seconds(DirectDialAttemptTimeoutSeconds)
   RelayJoinDelay = chronos.seconds(RelayJoinDelaySeconds)
@@ -132,6 +132,7 @@ proc nextBuddySync(daemon: Daemon, buddy: BuddyInfo): Time {.gcsafe.}
 proc statusUpdateLoop(daemon: Daemon) {.async: (raises: [CancelledError]).}
 proc updateLiveStatus*(daemon: Daemon) {.gcsafe, raises: [].}
 proc connectToBuddyViaRelay(daemon: Daemon, buddyId: string): Future[bool] {.async: (raises: []).}
+proc setSyncRequest(daemon: Daemon, buddy: BuddyInfo, state: string, detail = "", fresh = false) {.gcsafe, raises: [].}
 
 proc buddySyncDiagnosticKey(buddyId: string): string =
   "buddy-sync-time-" & buddyId
@@ -211,6 +212,7 @@ proc recordSession(daemon: Daemon, buddyId: string, report: SessionReport, ok: b
     of foSynced: daemon.markFolder(folder.folderName, buddyId, "synced")
     of foSkipped: daemon.markFolder(folder.folderName, buddyId, "skipped", folder.reason)
     of foRefused: daemon.markFolder(folder.folderName, buddyId, "refused", folder.reason)
+    of foFailed: daemon.markFolder(folder.folderName, buddyId, "failed", folder.reason)
   if ok:
     daemon.lastSessionAt[buddyId] = getTime()
     return
@@ -329,6 +331,14 @@ proc runBuddySync(daemon: Daemon, bc: BuddyConnection, dialedBy: string, via: st
     )
   daemon.recordSession(bc.buddyId, report, ok)
   daemon.finishSessionRecord(sessionId, ok)
+  if daemon.syncRequests.getOrDefault(bc.buddyId).state == "connected":
+    for buddy in daemon.config.buddies:
+      if buddy.id.uuid == bc.buddyId:
+        if ok:
+          daemon.setSyncRequest(buddy, "completed")
+        else:
+          daemon.setSyncRequest(buddy, "failed", "The requested sync did not finish. See the log for details.")
+        break
   await daemon.endSession(bc)
 
 proc handleIncomingConnection*(daemon: Daemon, conn: Connection) {.async.} =
@@ -438,7 +448,7 @@ proc start*(daemon: Daemon, controlPort: int = DefaultControlPort): Future[void]
           "Configured announce_addr is invalid and will be ignored: " & daemon.config.announceAddr
         )
     
-    if announceAddrs.len == 0:
+    if announceAddrs.len == 0 and not defined(buddyTestCli):
       echo "Attempting UPnP port mapping for port ", daemon.config.listenPort, "..."
       let upnpAddr = attemptUpnpPortMapping(daemon.config.listenPort)
       if upnpAddr.isSome:
@@ -931,7 +941,7 @@ proc connectToBuddies*(daemon: Daemon) {.async: (raises: []).} =
         "Discovery lookup failed for buddy " & buddy.id.name & ": " & e.msg
       )
 
-proc setSyncRequest(daemon: Daemon, buddy: BuddyInfo, state: string, detail = "", fresh = false) =
+proc setSyncRequest(daemon: Daemon, buddy: BuddyInfo, state: string, detail = "", fresh = false) {.gcsafe, raises: [].} =
   let now = getTime()
   var request = daemon.syncRequests.getOrDefault(buddy.id.uuid)
   if fresh or request.buddyId.len == 0:
@@ -984,7 +994,7 @@ proc syncBuddyNow(daemon: Daemon, buddy: BuddyInfo) {.async: (raises: []).} =
   daemon.setSyncRequest(buddy, "dialing")
   daemon.lastAttemptAt[buddyId] = getTime()
   let connected = await daemon.connectToBuddy(buddyId, pidRes.get(), parseAddrs(addresses))
-  if connected:
+  if connected and daemon.syncRequests.getOrDefault(buddyId).state == "dialing":
     daemon.setSyncRequest(buddy, "connected")
   elif daemon.syncRequests.getOrDefault(buddyId).state == "dialing":
     daemon.setSyncRequest(buddy, "unreachable", "Could not connect directly or through the relay. See the log for details.")

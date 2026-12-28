@@ -300,7 +300,9 @@ proc removeBuddy*(config: var AppConfig, uuid: string): bool =
   if idx >= 0:
     config.buddies.delete(idx)
     for i in 0..<config.folders.len:
-      config.folders[i].buddies = config.folders[i].buddies.filterIt(it != uuid)
+      let remaining = config.folders[i].buddies.filterIt(it != uuid)
+      if remaining.len > 0:
+        config.folders[i].buddies = remaining
     saveConfig(config)
     result = true
   else:

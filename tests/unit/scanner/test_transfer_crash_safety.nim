@@ -204,6 +204,25 @@ suite "transfer crash safety":
       check not ackOpt.get().success
       check not fileExists(testDir / "bad.bin")
 
+  test "a bad restore preserves the last good file":
+    withTestDir("transfer_preserve"):
+      let (sender, receiver) = bridgedConnections(closeTogether = false)
+      let transfer = newTestTransfer(testDir)
+      defer:
+        transfer.close()
+        waitFor sender.close()
+        waitFor receiver.close()
+      writeFile(testDir / "saved", "good")
+      var info = types.FileInfo(path: "saved", size: 4)
+      info.hash[0] = 1
+      let receive = transfer.receiveFileData(receiver, info)
+      waitFor feedMessages(sender, transfer.protocol, @[newFileData(@[byte(1), 2, 3, 4], 0, 4, true)])
+      let ack = transfer.protocol.receiveMessage(sender)
+      check not waitFor receive
+      check not (waitFor ack).get().success
+      check readFile(testDir / "saved") == "good"
+      check not fileExists(testDir / "saved.buddytmp")
+
   test "encrypted sendFileData encrypts chunk payload":
     withTestDir("transfer_send_encrypted"):
       discard initCrypto()
@@ -269,6 +288,7 @@ when defined(posix):
         var fileInfo: types.FileInfo
         fileInfo.path = "link.txt"
         fileInfo.symlinkTarget = "target.txt"
+        fileInfo.mode = 0o640
         fileInfo.mtime = 1_700_000_001
         let ok = waitFor transfer.syncFile(receiver, fileInfo)
         check ok

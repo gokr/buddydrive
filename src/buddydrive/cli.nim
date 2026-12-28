@@ -16,6 +16,8 @@ import control
 import recovery
 import sync/policy
 import sync/config_sync
+import version
+import p2p/messages
 when defined(posix):
   import std/posix
 
@@ -35,7 +37,6 @@ type
     cmdAddBuddy
     cmdRemoveBuddy
     cmdListBuddies
-    cmdConnect
     cmdStart
     cmdStop
     cmdStatus
@@ -45,6 +46,7 @@ type
     cmdSyncConfig
     cmdExportRecovery
     cmdTakeover
+    cmdVersion
     cmdHelp
   
   CommandLine* = object
@@ -59,9 +61,7 @@ type
     configTarget*: string
     configValue*: string
     pairingCode*: string
-    peerAddr*: string
     generateCode*: bool
-    daemon*: bool
     controlPort*: int
     showHelp*: bool
 
@@ -73,14 +73,13 @@ Usage: buddydrive <command> [options]
 
 Commands:
   init                      Initialize BuddyDrive (generate identity)
-    --with-recovery         Set up recovery during init
   config                    Show current configuration
   config set <key> ...      Update configuration values
   add-folder <path>         Add a folder to sync
     --name <name>           Folder name (required)
     --no-encrypt            Don't encrypt files
     --append-only           Only sync new files, never updates or deletions
-    --buddy <id>            Add buddy to folder
+    --buddy <id>            Back up only to this paired buddy (default: all)
   remove-folder <name>      Remove a folder
   list-folders              List configured folders
   add-buddy                 Pair with a buddy
@@ -90,19 +89,17 @@ Commands:
     --code <code>           Pairing code your buddy generated
   remove-buddy <id>         Remove a buddy
   list-buddies              List paired buddies
-  connect <address>         Connect to a buddy manually
-                            Address format: /ip4/127.0.0.1/tcp/PORT
-  start                     Start sync daemon
-    --daemon                Run in background
+  start [--port N]          Run in foreground (control port defaults to 17521)
   stop                      Stop sync daemon
-  status                    Show sync status
+  status                    Show configured folders and buddies
   logs                      Show recent logs
   setup-recovery            Set up recovery with BIP39 mnemonic
   recover                   Restore from BIP39 mnemonic
-  sync-config               Manually sync config to relay/buddies
-  export-recovery           Show recovery phrase again
+  sync-config               Upload encrypted config to the relay
+  export-recovery           Print public and SECRET master keys, not words
   takeover                  Make this machine the owner of your folders at
                             your buddies, replacing another machine
+  version                   Print version, build and wire protocol
   help                      Show this help
 """
 
@@ -117,7 +114,6 @@ proc parseCli*(): CommandLine =
     configTarget: "",
     configValue: "",
     generateCode: false,
-    daemon: false,
     controlPort: DefaultControlPort,
     showHelp: false
   )
@@ -131,6 +127,8 @@ proc parseCli*(): CommandLine =
       of "name":
         result.folderName = key
       of "buddy", "id":
+        if pendingValue == "buddy" and (kind != cmdArgument or key.strip.len == 0):
+          quit("--buddy requires a paired buddy ID", 1)
         result.buddyId = key
       of "code":
         result.pairingCode = key
@@ -181,16 +179,18 @@ proc parseCli*(): CommandLine =
             result.showHelp = true
         else:
           pendingValue = "port"
-      of "daemon", "d":
-        result.daemon = true
+      of "version":
+        result.command = cmdVersion
+        return
       of "help", "h":
         result.showHelp = true
       else:
-        echo "Unknown option: ", key
-        result.showHelp = true
+        quit("Unknown option: " & key, 1)
     of cmdEnd:
       discard
   
+  if pendingValue == "buddy":
+    quit("--buddy requires a paired buddy ID", 1)
   if result.showHelp or args.len == 0:
     result.command = cmdHelp
     return
@@ -205,7 +205,6 @@ proc parseCli*(): CommandLine =
     of "add-buddy": cmdAddBuddy
     of "remove-buddy": cmdRemoveBuddy
     of "list-buddies": cmdListBuddies
-    of "connect": cmdConnect
     of "start": cmdStart
     of "stop": cmdStop
     of "status": cmdStatus
@@ -215,8 +214,10 @@ proc parseCli*(): CommandLine =
     of "sync-config": cmdSyncConfig
     of "export-recovery": cmdExportRecovery
     of "takeover": cmdTakeover
+    of "version": cmdVersion
     of "help": cmdHelp
-    else: cmdHelp
+    else:
+      quit("Unknown command: " & cmd, 1)
   
   if args.len > 1:
     case result.command
@@ -244,8 +245,6 @@ proc parseCli*(): CommandLine =
       result.folderName = args[1]
     of cmdRemoveBuddy:
       result.buddyId = args[1]
-    of cmdConnect:
-      result.peerAddr = args[1]
     else:
       discard
 
@@ -287,8 +286,7 @@ proc handleInit*() =
 
 proc handleConfig*(cmd: CommandLine) =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
 
   if cmd.configAction == "set":
     var cfg = loadConfig()
@@ -441,7 +439,7 @@ proc handleConfig*(cmd: CommandLine) =
     echo "  Relay region: (not set)"
   if cfg.storageBasePath.len > 0:
     echo "  Incoming storage base: ", cfg.storageBasePath
-    echo "    Layout: <storage base>/<buddy id>/<folder name>/..."
+    echo "    Layout: <storage base>/<buddy id>/<folder id>/..."
   else:
     echo "  Incoming storage base: (not set)"
   if cfg.bandwidthLimitKBps > 0:
@@ -477,8 +475,7 @@ proc handleConfig*(cmd: CommandLine) =
 
 proc handleAddFolder*(cmd: CommandLine) =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   if cmd.folderPath.len == 0:
     echo "Error: Folder path required"
@@ -507,9 +504,8 @@ proc handleAddFolder*(cmd: CommandLine) =
   if cmd.buddyId.len > 0:
     let buddyIdx = cfg.getBuddy(cmd.buddyId)
     if buddyIdx < 0:
-      echo "Warning: Buddy not found: ", cmd.buddyId
-    else:
-      folder.buddies.add(cmd.buddyId)
+      quit("Unknown buddy; folder not added: " & cmd.buddyId, 1)
+    folder.buddies.add(cmd.buddyId)
   
   cfg.addFolder(folder)
   
@@ -522,8 +518,7 @@ proc handleAddFolder*(cmd: CommandLine) =
 
 proc handleRemoveFolder*(cmd: CommandLine) =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   if cmd.folderName.len == 0:
     echo "Error: Folder name required"
@@ -538,8 +533,7 @@ proc handleRemoveFolder*(cmd: CommandLine) =
 
 proc handleListFolders*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   
@@ -576,8 +570,7 @@ proc handleAddBuddy*(cmd: CommandLine) =
   ## discovery record and the relay rendezvous. One side generates it, the
   ## other enters it.
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
 
   let cfg = loadConfig()
 
@@ -610,8 +603,7 @@ proc handleAddBuddy*(cmd: CommandLine) =
 
 proc handleRemoveBuddy*(cmd: CommandLine) =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   if cmd.buddyId.len == 0:
     echo "Error: Buddy ID required"
@@ -626,8 +618,7 @@ proc handleRemoveBuddy*(cmd: CommandLine) =
 
 proc handleListBuddies*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   
@@ -646,20 +637,6 @@ proc handleListBuddies*() =
     if buddy.addresses.len > 0:
       echo "    Known addresses: ", buddy.addresses.join(", ")
     echo "    Added: ", buddy.addedAt.format("yyyy-MM-dd HH:mm:ss")
-
-proc handleConnect*(cmd: CommandLine) =
-  if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
-  
-  if cmd.peerAddr.len == 0:
-    echo "Error: Peer address required"
-    echo "Usage: buddydrive connect <peer-id> <address>"
-    echo "Example: buddydrive connect 16Uiu2HAk... /ip4/127.0.0.1/tcp/12345"
-    return
-  
-  echo "Note: Direct connection not yet implemented."
-  echo "Use 'buddydrive start' to connect via relay discovery."
 
 var shutdownSignalled: bool
 
@@ -681,21 +658,13 @@ else:
 
 proc handleStart*(cmd: CommandLine) =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   let daemon = newDaemon(cfg)
   
   echo "Starting BuddyDrive daemon..."
   echo ""
-  
-  if cmd.daemon:
-    echo "Background mode (daemonizing)..."
-    echo ""
-    echo "Note: Background daemon mode not fully implemented."
-    echo "Running in foreground instead..."
-    echo ""
   
   proc runDaemon() {.async.} =
     try:
@@ -747,16 +716,15 @@ proc handleStop*() =
 
 proc handleStatus*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   
   echo "Buddy: ", cfg.buddy.name, " (", cfg.buddy.uuid.shortId(), ")"
-  echo "Peer ID: ", "(run 'buddydrive start' to connect)"
+  echo "Configured state only. For live results, see /sessions and /folders on the control port."
   if cfg.storageBasePath.len > 0:
     echo "Incoming storage base: ", cfg.storageBasePath
-    echo "  Layout: <storage base>/<buddy id>/<folder name>/..."
+    echo "  Layout: <storage base>/<buddy id>/<folder id>/..."
   echo ""
   
   if cfg.folders.len > 0:
@@ -779,7 +747,6 @@ proc handleStatus*() =
       echo "  ", buddy.id.name, " (", buddy.id.uuid.shortId(), ")"
       echo "    Sync window: ", syncWindowDescription(buddy.syncWindow)
       echo "    Sync interval: ", syncIntervalDescription(buddy.syncInterval)
-      echo "    Status: Offline"
       if buddy.pairingCode.len > 0:
         echo "    Pairing code: ", buddy.pairingCode
       echo "    Added: ", buddy.addedAt.format("yyyy-MM-dd HH:mm:ss")
@@ -799,8 +766,7 @@ proc handleLogs*() =
 
 proc handleSetupRecovery*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   echo "Setting up recovery..."
   echo ""
@@ -828,6 +794,7 @@ proc handleSetupRecovery*() =
   echo "Type your recovery phrase to confirm you wrote it down:"
   echo "(Enter 3 words: word 3, word 7, word 11)"
   stdout.write("Word 3: ")
+  stdout.flushFile()
   let word3 = stdin.readLine().strip().toLowerAscii()
   stdout.write("Word 7: ")
   let word7 = stdin.readLine().strip().toLowerAscii()
@@ -836,8 +803,7 @@ proc handleSetupRecovery*() =
   
   if word3 != words[2].toLowerAscii() or word7 != words[6].toLowerAscii() or word11 != words[10].toLowerAscii():
     echo ""
-    echo "Words don't match. Please try again with 'buddydrive setup-recovery'"
-    return
+    quit("Words do not match. Retry setup-recovery.", 1)
   
   var cfg = loadConfig()
   cfg.recovery = recovery
@@ -854,7 +820,7 @@ proc handleSetupRecovery*() =
   if synced:
     echo "Config synced to relay."
   else:
-    echo "Failed to sync config to relay."
+    quit("Failed to sync config to relay. Retry with buddydrive sync-config.", 1)
 
 proc handleRecover*() =
   echo "Recovery Mode"
@@ -865,8 +831,7 @@ proc handleRecover*() =
   let mnemonic = stdin.readLine().strip()
   
   if not validateMnemonic(mnemonic):
-    echo "Invalid recovery phrase. Must be 12 words separated by spaces."
-    return
+    quit("Invalid recovery phrase. Check the words and their order.", 1)
   
   echo ""
   echo "Attempting to recover from relay..."
@@ -898,32 +863,17 @@ proc handleRecover*() =
     echo "is refused from then on."
   else:
     echo ""
-    echo "Could not recover from relay (see the reason above)."
-    echo ""
-    echo "To recover from a buddy, provide their info:"
-    stdout.write("Buddy ID: ")
-    let buddyId = stdin.readLine().strip()
-    stdout.write("Pairing code: ")
-    let pairingCode = stdin.readLine().strip()
-    
-    if buddyId.len > 0 and pairingCode.len > 0:
-      echo ""
-      echo "Buddy-based recovery is not implemented yet."
-      discard waitFor attemptRecoveryFromBuddy(mnemonic, buddyId, pairingCode, relayUrl, relayRegion)
-    else:
-      echo ""
-      echo "Recovery cancelled."
+    echo "Could not recover configuration. The reason is shown above."
+    quit("Your existing configuration, if any, was not changed.", 1)
 
 proc handleSyncConfig*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   
   if not cfg.recovery.enabled:
-    echo "Recovery not enabled. Run 'buddydrive setup-recovery' first."
-    return
+    quit("Recovery not enabled. Run 'buddydrive setup-recovery' first.", 1)
   
   let kvUrl = if cfg.apiBaseUrl.len > 0: cfg.apiBaseUrl else: DefaultKvApiUrl
   echo "Syncing config to relay: ", kvUrl
@@ -933,18 +883,14 @@ proc handleSyncConfig*() =
   if success:
     echo "Config synced successfully!"
   else:
-    echo "Failed to sync config to relay."
+    quit("Failed to sync config to relay. Retry with buddydrive sync-config.", 1)
   
-  if cfg.buddies.len > 0:
-    echo "Buddy config sync is not implemented yet."
-
 proc handleTakeover*() =
   ## For when this machine replaces another one with the same identity, but
   ## the config did not come from 'recover' (copied by hand, restored from a
   ## backup).
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   let cfg = loadConfig()
   if cfg.buddies.len == 0:
     echo "No buddies configured; nothing to take over."
@@ -955,8 +901,7 @@ proc handleTakeover*() =
 
 proc handleExportRecovery*() =
   if not config.configExists():
-    echo "No config found. Run 'buddydrive init' first."
-    return
+    quit("No config found. Run 'buddydrive init' first.", 1)
   
   let cfg = loadConfig()
   
@@ -972,35 +917,18 @@ proc handleExportRecovery*() =
   echo "Note: To see your full recovery phrase, you need to have written it down"
   echo "during setup. The phrase is not stored for security reasons."
   echo ""
-  echo "If you've lost your recovery phrase, you can generate a new one with:"
+  echo "If you have lost your recovery phrase, you can replace it with:"
   echo "  buddydrive setup-recovery"
+  echo "  buddydrive sync-config"
   echo ""
-  echo "Warning: This will create a new recovery setup. You'll need to"
-  echo "re-share any recovery info with your buddies."
+  echo "Old snapshots may still be accessible with the old words. Keep both phrases private."
+
+proc handleVersion*() =
+  echo "BuddyDrive ", BuildId, ", wire protocol ", ProtocolVersion
 
 proc generateBuddyName*(): string =
-  let adjPath = currentSourcePath().parentDir().parentDir().parentDir() / "wordlists" / "adjectives.txt"
-  let nounPath = currentSourcePath().parentDir().parentDir().parentDir() / "wordlists" / "nouns.txt"
-  
-  var adjectives: seq[string] = @[]
-  var nouns: seq[string] = @[]
-  
-  if fileExists(adjPath):
-    for line in lines(adjPath):
-      if line.len > 0:
-        adjectives.add(line.strip())
-  
-  if fileExists(nounPath):
-    for line in lines(nounPath):
-      if line.len > 0:
-        nouns.add(line.strip())
-  
-  if adjectives.len == 0:
-    adjectives = @["purple", "happy", "clever", "brave", "swift"]
-  
-  if nouns.len == 0:
-    nouns = @["banana", "wrench", "dolphin", "falcon", "tiger"]
-  
+  const adjectives = staticRead("../../wordlists/adjectives.txt").strip.splitLines()
+  const nouns = staticRead("../../wordlists/nouns.txt").strip.splitLines()
   randomize()
   let adj = adjectives[rand(adjectives.len - 1)]
   let noun = nouns[rand(nouns.len - 1)]

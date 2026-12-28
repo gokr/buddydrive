@@ -36,6 +36,15 @@ suite "control_web helpers":
     let raw = "GET /w/wrong999/folders HTTP/1.1\r\nHost: example\r\n\r\n"
     check rewriteLanRequest(raw, "abcd1234-5678-90ab-cdef-1234567890ab") == ""
 
+  test "the embedded page carries the BuddyDrive mark":
+    check "brand-mark" in indexHtml
+    check "Encrypted backup with a friend" in indexHtml
+    check "badgeText = \"Running\"" in appJs
+    check "folder.displayPath || folder.path" in appJs
+    check "stored.displayPath || stored.path" in appJs
+    check "\"completed\": \"finished\"" in appJs
+    check "badgeText = \"Syncing\"" notin appJs
+
   test "serveWebRequest serves known assets":
     check hasPrefix(serveWebRequest("GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 200 OK")
     check hasPrefix(serveWebRequest("GET /style.css HTTP/1.1\r\n\r\n"), "HTTP/1.1 200 OK")
