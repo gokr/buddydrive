@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The GitHub Pages workflow now builds and uploads the site in a build job and
+  deploys from a dependent job, and no longer cancels an in-progress deployment
+  when a new push arrives.
+
 ## [0.2.0] - 2026-12-28
 
 The first release with a reproducible replacement-machine recovery path. It
